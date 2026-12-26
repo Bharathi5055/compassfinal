@@ -4,6 +4,7 @@ import { getLevelById } from '../data/levels.js';
 import { NauticalEnvironment } from '../systems/environment.js';
 import { CalculationEngine } from '../systems/calculationEngine.js';
 import { Abacus } from '../entities/abacus.js';
+import { TutorialOverlay } from '../ui/tutorialOverlay.js';
 
 const { VIRTUAL_WIDTH: W, VIRTUAL_HEIGHT: H, COLORS } = CONFIG;
 
@@ -19,6 +20,7 @@ export class PlayScene {
     this.levelData = getLevelById(1);
     this.environment = new NauticalEnvironment();
     this.calc = new CalculationEngine();
+    this.tutorial = new TutorialOverlay();
 
     this.abacus = new Abacus({
       x: 82,
@@ -165,6 +167,13 @@ export class PlayScene {
     this.abacus.render(ctx);
     this._drawPuzzleLedger(ctx);
     this._drawTopBar(ctx);
+    this.tutorial.render(ctx, {
+      level: this.level,
+      puzzle: this.calc.getActivePuzzle(),
+      abacus: this.abacus,
+      checkBtnRect: this.checkBtnRect,
+      elapsed: t,
+    });
 
     // Subtle green-gold celebration veil on correct bearing
     if (this.solveFlash > 0.01) {
@@ -362,9 +371,11 @@ export class PlayScene {
 
   onPointerMove(point) {
     this.abacus.onPointerMove(point);
+    const tutHover = this.level === 1 && this.tutorial.onPointerMove(point);
 
     const prev = this.hovered;
-    if (this._inRect(point, this.backRect)) this.hovered = 'back';
+    if (tutHover) this.hovered = 'guide';
+    else if (this._inRect(point, this.backRect)) this.hovered = 'back';
     else if (this._inRect(point, this.chartRect)) this.hovered = 'chart';
     else if (this._inRect(point, this.checkBtnRect)) this.hovered = 'check';
     else if (this._inRect(point, this.hintBtnRect)) this.hovered = 'hint';
@@ -382,6 +393,11 @@ export class PlayScene {
   }
 
   onPointerDown(point) {
+    if (this.level === 1 && this.tutorial.onPointerDown(point)) {
+      this.context.audio.playClick();
+      return;
+    }
+
     if (this.abacus.onPointerDown(point)) {
       if (this.context.viewport?.canvas) {
         this.context.viewport.canvas.style.cursor = this.abacus.getCursor();
