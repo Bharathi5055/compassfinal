@@ -6,6 +6,7 @@ import { DeclinationStormSystem } from '../systems/stormSystem.js';
 import { CalculationEngine } from '../systems/calculationEngine.js';
 import { LedgerTimer } from '../systems/timerSystem.js';
 import { ScoringSystem } from '../systems/scoringSystem.js';
+import { EffectsManager } from '../systems/effectsManager.js';
 import { Abacus } from '../entities/abacus.js';
 import { NavigationCompass, getCardinalLabel } from '../entities/compass.js';
 import { PressureGauge } from '../entities/pressureGauge.js';
@@ -28,6 +29,7 @@ export class PlayScene {
     this.calc = new CalculationEngine();
     this.timer = new LedgerTimer(75);
     this.scoring = new ScoringSystem();
+    this.effects = new EffectsManager();
     this.paused = false;
     this.tutorial = new TutorialOverlay();
 
@@ -129,6 +131,12 @@ export class PlayScene {
         speed: 65,
         life: 0.42,
       });
+      this.effects.emitWave(meta.x, meta.y, {
+        color: COLORS.tealMist,
+        maxRadius: 68,
+        life: 0.42,
+        lineWidth: 1.8,
+      });
     }
   }
 
@@ -154,6 +162,18 @@ export class PlayScene {
         speed: 155,
         life: 0.85,
       });
+      this.effects.emitWave(940, 380, {
+        color: COLORS.successSea,
+        maxRadius: 340,
+        life: 0.9,
+        lineWidth: 3.2,
+      });
+      this.effects.emitWave(this.abacus.x + this.abacus.width * 0.5, this.abacus.y + this.abacus.height * 0.5, {
+        color: COLORS.goldGlow,
+        maxRadius: 280,
+        life: 0.78,
+        lineWidth: 2.5,
+      });
 
       this.context.storage.recordPuzzleComplete(this.level, this.puzzle, breakdown.total);
       this.context.stateManager.patch({
@@ -167,6 +187,13 @@ export class PlayScene {
       const spike = this.level === 5 ? 28 : 24;
       this.pressureGauge.addPressure(spike);
       this.context.audio.playWrongTone();
+      this.effects.triggerShake(6, this.context.storage?.getSettings().reducedMotion);
+      this.effects.emitWave(this.pressureGauge.cx, this.pressureGauge.cy, {
+        color: COLORS.dangerStorm,
+        maxRadius: 150,
+        life: 0.58,
+        lineWidth: 2.4,
+      });
       this.feedbackMessage = `${result.submitted} is too low — pressure +${spike}%, -25 bonus.`;
       this.feedbackColor = COLORS.goldBright;
       this.errorShake = 0.28;
@@ -176,6 +203,13 @@ export class PlayScene {
       const spike = this.level === 5 ? 28 : 24;
       this.pressureGauge.addPressure(spike);
       this.context.audio.playWrongTone();
+      this.effects.triggerShake(6, this.context.storage?.getSettings().reducedMotion);
+      this.effects.emitWave(this.pressureGauge.cx, this.pressureGauge.cy, {
+        color: COLORS.dangerStorm,
+        maxRadius: 150,
+        life: 0.58,
+        lineWidth: 2.4,
+      });
       this.feedbackMessage = `${result.submitted} is too high — pressure +${spike}%, -25 bonus.`;
       this.feedbackColor = '#e89687';
       this.errorShake = 0.28;
@@ -243,6 +277,7 @@ export class PlayScene {
     });
     this.compass.update(dt);
     this.pressureGauge.update(dt);
+    this.effects.update(dt, this.level === 1 ? 'SAFE' : this.pressureGauge.getZone());
 
     if (this.solveFlash > 0) {
       this.solveFlash = Math.max(0, this.solveFlash - dt * 1.4);
@@ -263,6 +298,10 @@ export class PlayScene {
     const reduced = this.context.storage?.getSettings().reducedMotion;
     const t = reduced ? elapsed * 0.2 : elapsed;
 
+    const shake = this.effects.getShakeOffset(t);
+    ctx.save();
+    ctx.translate(shake.x, shake.y);
+
     this.environment.renderBackdrop(ctx, t);
     this.storm.render(ctx);
     this.abacus.render(ctx);
@@ -280,6 +319,8 @@ export class PlayScene {
       elapsed: t,
     });
 
+    this.effects.render(ctx, t);
+
     // Subtle green-gold celebration veil on correct bearing
     if (this.solveFlash > 0.01) {
       ctx.save();
@@ -288,6 +329,7 @@ export class PlayScene {
       ctx.restore();
     }
 
+    ctx.restore();
     this.environment.renderFrame(ctx);
 
     if (this.paused) {
