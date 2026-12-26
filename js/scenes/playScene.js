@@ -2,13 +2,13 @@ import { CONFIG } from '../core/config.js';
 import { SCREEN_MODES } from '../core/state.js';
 import { getLevelById } from '../data/levels.js';
 import { NauticalEnvironment } from '../systems/environment.js';
+import { CalculationEngine } from '../systems/calculationEngine.js';
 import { Abacus } from '../entities/abacus.js';
 
 const { VIRTUAL_WIDTH: W, VIRTUAL_HEIGHT: H, COLORS } = CONFIG;
 
 /**
- * Play Scene (Phase 07 — Interactive Abacus integrated).
- * Houses the NauticalEnvironment and the interactive 4-column brass & teak Abacus.
+ * Play Scene (Phase 09 — Interactive Abacus + 20-Puzzle Calculation System).
  */
 export class PlayScene {
   constructor() {
@@ -18,9 +18,10 @@ export class PlayScene {
     this.puzzle = 1;
     this.levelData = getLevelById(1);
     this.environment = new NauticalEnvironment();
+    this.calc = new CalculationEngine();
 
     this.abacus = new Abacus({
-      x: 112,
+      x: 82,
       y: 238,
       width: 560,
       height: 392,
@@ -28,8 +29,14 @@ export class PlayScene {
       onChange: (value, meta) => this._handleAbacusChange(value, meta),
     });
 
-    this.backRect = { x: 42, y: 36, w: 126, h: 36 };
-    this.chartRect = { x: 180, y: 36, w: 146, h: 36 };
+    this.feedbackMessage = '';
+    this.feedbackColor = COLORS.tealMist;
+    this.feedbackTimer = 0;
+
+    this.backRect = { x: 42, y: 36, w: 120, h: 36 };
+    this.chartRect = { x: 172, y: 36, w: 142, h: 36 };
+    this.checkBtnRect = { x: 704, y: 548, w: 300, h: 48 };
+    this.hintBtnRect = { x: 1018, y: 548, w: 156, h: 48 };
     this.hovered = null;
   }
 
@@ -42,18 +49,27 @@ export class PlayScene {
     const saved = this.context.storage.getData();
     this.level = params.level ?? saved.currentLevel ?? 1;
     this.puzzle = params.puzzle ?? saved.currentPuzzle ?? 1;
+    this._loadCurrentPuzzle();
+  }
+
+  _loadCurrentPuzzle() {
     this.levelData = getLevelById(this.level);
+    const p = this.calc.loadPuzzle(this.level, this.puzzle);
 
     this.environment.setMood({
       stormIntensity: this.levelData.hasStorms ? (this.level - 2) * 0.28 : 0,
       accentColor: this.levelData.accent,
     });
 
-    this.abacus.reset(true);
+    this.abacus.setValue(p.startValue, true);
+    this.feedbackMessage = 'Set the beads to the target answer and press Check.';
+    this.feedbackColor = 'rgba(138, 208, 216, 0.85)';
+    this.feedbackTimer = 0;
+
     this.context.stateManager.patch({
       currentLevel: this.level,
       currentPuzzle: this.puzzle,
-      abacusValue: 0,
+      abacusValue: p.startValue,
     });
   }
 
@@ -72,29 +88,71 @@ export class PlayScene {
     }
   }
 
+  _submitAnswer() {
+    const result = this.calc.checkAnswer(this.abacus.getValue());
+    if (result.status === 'correct') {
+      this.context.audio.playClick();
+      this.feedbackMessage = `Exact bearing ${result.expected}! Chart updated.`;
+      this.feedbackColor = COLORS.successSea;
+      this.environment.particles.emitBurst(940, 380, {
+        count: 24,
+        color: COLORS.goldGlow,
+        speed: 145,
+        life: 0.78,
+      });
+
+      this.context.storage.recordPuzzleComplete(this.level, this.puzzle, 100);
+      this.feedbackTimer = 1.05;
+    } else if (result.status === 'low') {
+      this.context.audio.playBeadClack(0.68);
+      this.feedbackMessage = `${result.submitted} is too low — raise the beads higher.`;
+      this.feedbackColor = COLORS.goldBright;
+    } else {
+      this.context.audio.playBeadClack(0.62);
+      this.feedbackMessage = `${result.submitted} is too high — lower the beads slightly.`;
+      this.feedbackColor = '#e89687';
+    }
+  }
+
+  _advancePuzzle() {
+    if (this.puzzle < CONFIG.PUZZLES_PER_LEVEL) {
+      this.puzzle += 1;
+      this.context.storage.updateProgress({ currentLevel: this.level, currentPuzzle: this.puzzle });
+      this._loadCurrentPuzzle();
+    } else {
+      this.context.storage.recordLevelComplete(this.level, 3, 400);
+      if (this.level < CONFIG.TOTAL_LEVELS) {
+        this.level += 1;
+        this.puzzle = 1;
+        this.context.storage.updateProgress({ currentLevel: this.level, currentPuzzle: 1 });
+        this._loadCurrentPuzzle();
+      } else {
+        this.scenes.switchTo(SCREEN_MODES.LEVEL_SELECT, {}, { duration: 0.4 });
+      }
+    }
+  }
+
   update(dt) {
     const reduced = this.context.storage?.getSettings().reducedMotion;
     this.environment.update(dt * (reduced ? 0.18 : 1));
     this.abacus.update(dt);
+
+    if (this.feedbackTimer > 0) {
+      this.feedbackTimer -= dt;
+      if (this.feedbackTimer <= 0) {
+        this._advancePuzzle();
+      }
+    }
   }
 
   render(ctx, elapsed) {
     const reduced = this.context.storage?.getSettings().reducedMotion;
     const t = reduced ? elapsed * 0.2 : elapsed;
 
-    // 1. Rich nautical environment backdrop
     this.environment.renderBackdrop(ctx, t);
-
-    // 2. Interactive brass & teak Abacus
     this.abacus.render(ctx);
-
-    // 3. Right-side instrument reserve bay (Compass, Pressure Gauge & Puzzle Ledger arrive in next phases)
-    this._drawInstrumentBayPlaceholder(ctx);
-
-    // 4. Top header buttons & level banner
+    this._drawPuzzleLedger(ctx);
     this._drawTopBar(ctx);
-
-    // 5. Outer riveted brass frame
     this.environment.renderFrame(ctx);
   }
 
@@ -118,48 +176,133 @@ export class PlayScene {
     ctx.fillStyle = 'rgba(138, 208, 216, 0.78)';
     ctx.letterSpacing = '1.8px';
     ctx.fillText(
-      'CLICK OR DRAG BEADS  ·  ARROW KEYS & 0–9  ·  R TO CLEAR',
+      'CLICK OR DRAG BEADS  ·  ENTER TO CHECK  ·  R TO CLEAR',
       this.abacus.x + this.abacus.width * 0.5,
       this.abacus.y + this.abacus.height + 26
     );
     ctx.restore();
   }
 
-  _drawInstrumentBayPlaceholder(ctx) {
-    const x = 724;
+  _drawPuzzleLedger(ctx) {
+    const p = this.calc.getActivePuzzle();
+    const x = 678;
     const y = 194;
-    const w = 446;
+    const w = 522;
     const h = 436;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(8, 20, 33, 0.62)';
-    ctx.strokeStyle = 'rgba(201, 151, 62, 0.28)';
-    ctx.lineWidth = 1.4;
+    // Ledger panel
+    const grad = ctx.createLinearGradient(x, y, x, y + h);
+    grad.addColorStop(0, 'rgba(14, 34, 56, 0.90)');
+    grad.addColorStop(1, 'rgba(6, 16, 28, 0.94)');
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = 'rgba(201, 151, 62, 0.52)';
+    ctx.lineWidth = 1.6;
     ctx.fillRect(x, y, w, h);
     ctx.strokeRect(x, y, w, h);
 
-    ctx.strokeStyle = 'rgba(138, 208, 216, 0.14)';
-    ctx.setLineDash([5, 6]);
-    ctx.beginPath();
-    ctx.arc(x + w * 0.5, y + 172, 118, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(201, 151, 62, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 6, y + 6, w - 12, h - 12);
 
+    const cx = x + w * 0.5;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+
+    // Eyebrow & title
     ctx.font = '600 10.5px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(138, 208, 216, 0.62)';
+    ctx.fillStyle = COLORS.tealMist;
     ctx.letterSpacing = '2.4px';
-    ctx.fillText('NAVIGATION BAY', x + w * 0.5, y + 158);
+    ctx.fillText(`PUZZLE ${p.id}  ·  CALCULATION LEDGER`, cx, y + 36);
 
-    ctx.font = '700 28px "Cinzel", Georgia, serif';
+    ctx.font = '700 26px "Cinzel", Georgia, serif';
+    ctx.fillStyle = COLORS.creamParchment;
+    ctx.letterSpacing = '2px';
+    ctx.fillText(p.title.toUpperCase(), cx, y + 72);
+
+    // Target calculation brass box
+    ctx.fillStyle = 'rgba(5, 13, 23, 0.78)';
+    ctx.strokeStyle = 'rgba(232, 193, 106, 0.45)';
+    ctx.lineWidth = 1.3;
+    ctx.fillRect(x + 36, y + 104, w - 72, 76);
+    ctx.strokeRect(x + 36, y + 104, w - 72, 76);
+
+    ctx.font = '700 34px "Cinzel", Georgia, serif';
     ctx.fillStyle = COLORS.goldGlow;
-    ctx.fillText(String(this.abacus.getValue()).padStart(4, '0'), x + w * 0.5, y + 194);
+    ctx.letterSpacing = '3px';
+    ctx.fillText(`${p.expression} = ?`, cx, y + 143);
 
-    ctx.font = 'italic 500 19px "Cormorant Garamond", Georgia, serif';
-    ctx.fillStyle = 'rgba(230, 215, 185, 0.72)';
-    ctx.fillText('Compass, Pressure Gauge & Ledger arrive next.', x + w * 0.5, y + 365);
+    // Prompt instruction (wrapped cleanly)
+    ctx.font = 'italic 500 20px "Cormorant Garamond", Georgia, serif';
+    ctx.fillStyle = 'rgba(230, 215, 185, 0.9)';
+    this._wrapText(ctx, p.prompt, cx, y + 218, w - 76, 26);
+
+    // Live comparison strip
+    ctx.font = '600 11px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(138, 208, 216, 0.8)';
+    ctx.letterSpacing = '1.8px';
+    ctx.fillText(
+      `START: ${p.startValue}    ·    YOUR ABACUS: ${this.abacus.getValue()}`,
+      cx,
+      y + 278
+    );
+
+    // Feedback / Hint line
+    ctx.font = '600 12.5px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = this.calc.hintShown ? COLORS.goldBright : this.feedbackColor;
+    ctx.letterSpacing = '0.4px';
+    const msg = this.calc.hintShown ? `Hint: ${p.hint}` : this.feedbackMessage;
+    this._wrapText(ctx, msg, cx, y + 318, w - 72, 18);
+
+    // Check Bearing primary button
+    const cb = this.checkBtnRect;
+    const checkGrad = ctx.createLinearGradient(cb.x, cb.y, cb.x, cb.y + cb.h);
+    checkGrad.addColorStop(0, this.hovered === 'check' ? '#e8be66' : '#d7a64d');
+    checkGrad.addColorStop(1, this.hovered === 'check' ? '#b98532' : '#9f7026');
+    ctx.fillStyle = checkGrad;
+    ctx.strokeStyle = COLORS.goldGlow;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(cb.x, cb.y, cb.w, cb.h);
+    ctx.strokeRect(cb.x, cb.y, cb.w, cb.h);
+
+    ctx.font = '700 13px "Cinzel", Georgia, serif';
+    ctx.fillStyle = '#12100b';
+    ctx.letterSpacing = '2.2px';
+    ctx.fillText('CHECK BEARING', cb.x + cb.w * 0.5, cb.y + cb.h * 0.5 + 1);
+
+    // Hint button
+    const hb = this.hintBtnRect;
+    ctx.fillStyle = this.hovered === 'hint' ? 'rgba(20, 46, 72, 0.92)' : 'rgba(8, 20, 33, 0.8)';
+    ctx.strokeStyle = this.hovered === 'hint' ? COLORS.goldGlow : 'rgba(138, 208, 216, 0.42)';
+    ctx.lineWidth = 1.3;
+    ctx.fillRect(hb.x, hb.y, hb.w, hb.h);
+    ctx.strokeRect(hb.x, hb.y, hb.w, hb.h);
+
+    ctx.font = '600 11.5px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = COLORS.creamParchment;
+    ctx.letterSpacing = '2px';
+    ctx.fillText('HINT (H)', hb.x + hb.w * 0.5, hb.y + hb.h * 0.5 + 1);
+
     ctx.restore();
+  }
+
+  _wrapText(ctx, text, cx, y, maxWidth, lineHeight) {
+    const words = String(text).split(' ');
+    let line = '';
+    const lines = [];
+    for (const word of words) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    lines.forEach((l, i) => {
+      ctx.fillText(l, cx, y + i * lineHeight);
+    });
   }
 
   _drawBtn(ctx, rect, label, active) {
@@ -189,6 +332,8 @@ export class PlayScene {
     const prev = this.hovered;
     if (this._inRect(point, this.backRect)) this.hovered = 'back';
     else if (this._inRect(point, this.chartRect)) this.hovered = 'chart';
+    else if (this._inRect(point, this.checkBtnRect)) this.hovered = 'check';
+    else if (this._inRect(point, this.hintBtnRect)) this.hovered = 'hint';
     else this.hovered = null;
 
     if (this.context.viewport?.canvas) {
@@ -210,7 +355,12 @@ export class PlayScene {
       return;
     }
 
-    if (this._inRect(point, this.backRect)) {
+    if (this._inRect(point, this.checkBtnRect) && this.feedbackTimer <= 0) {
+      this._submitAnswer();
+    } else if (this._inRect(point, this.hintBtnRect)) {
+      this.context.audio.playClick();
+      this.calc.revealHint();
+    } else if (this._inRect(point, this.backRect)) {
       this.context.audio.playClick();
       this.scenes.switchTo(SCREEN_MODES.TITLE, {}, { duration: 0.3 });
     } else if (this._inRect(point, this.chartRect)) {
@@ -233,7 +383,12 @@ export class PlayScene {
       return;
     }
 
-    if (e.key === 'Escape') {
+    if (e.key === 'Enter' && this.feedbackTimer <= 0) {
+      this._submitAnswer();
+    } else if (e.key === 'h' || e.key === 'H') {
+      this.context.audio.playClick();
+      this.calc.revealHint();
+    } else if (e.key === 'Escape') {
       this.context.audio.playClick();
       this.scenes.switchTo(SCREEN_MODES.TITLE, {}, { duration: 0.3 });
     }
