@@ -9,7 +9,7 @@
  *  - Level 5 (Kraken Deep):       Master multi-step bearings with storm declination
  */
 export const PUZZLES = Object.freeze([
-  // ── LEVEL 1: HARBOR OF DAWN (Calm Addition) ──────────────────────────
+  // ── LEVEL 1: HARBOR OF DAWN (Basic Abacus Introduction) ──────────────
   Object.freeze({
     id: '1-1',
     level: 1,
@@ -20,6 +20,8 @@ export const PUZZLES = Object.freeze([
     startValue: 5,
     answer: 9,
     hint: 'Push 4 lower beads up on the ones rod.',
+    targetRod: 3,
+    tutorial: 'Drag or click the lower beads UP on the 1s rod to add 4.',
     declination: 0,
     bearingTarget: 45,
   }),
@@ -33,6 +35,8 @@ export const PUZZLES = Object.freeze([
     startValue: 12,
     answer: 19,
     hint: 'Keep 1 on the tens rod and form 9 on the ones rod.',
+    targetRod: 3,
+    tutorial: 'Pull the upper 5-bead DOWN on the 1s rod, then raise 2 more lower beads.',
     declination: 0,
     bearingTarget: 90,
   }),
@@ -46,6 +50,8 @@ export const PUZZLES = Object.freeze([
     startValue: 23,
     answer: 38,
     hint: 'Add 1 to the tens rod (3) and 5 to the ones rod (8).',
+    targetRod: 2,
+    tutorial: 'Raise 1 bead on the 10s rod (+10), then lower the upper bead on the 1s rod (+5).',
     declination: 0,
     bearingTarget: 135,
   }),
@@ -59,6 +65,8 @@ export const PUZZLES = Object.freeze([
     startValue: 34,
     answer: 74,
     hint: 'Increase the tens rod from 3 to 7; leave ones at 4.',
+    targetRod: 2,
+    tutorial: 'Form 7 on the 10s rod (upper 5 + two lower 1s) while keeping 4 on the 1s rod.',
     declination: 0,
     bearingTarget: 180,
   }),

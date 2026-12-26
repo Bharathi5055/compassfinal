@@ -32,6 +32,8 @@ export class PlayScene {
     this.feedbackMessage = '';
     this.feedbackColor = COLORS.tealMist;
     this.feedbackTimer = 0;
+    this.solveFlash = 0;
+    this.errorShake = 0;
 
     this.backRect = { x: 42, y: 36, w: 120, h: 36 };
     this.chartRect = { x: 172, y: 36, w: 142, h: 36 };
@@ -91,26 +93,29 @@ export class PlayScene {
   _submitAnswer() {
     const result = this.calc.checkAnswer(this.abacus.getValue());
     if (result.status === 'correct') {
-      this.context.audio.playClick();
+      this.context.audio.playCorrectChime();
       this.feedbackMessage = `Exact bearing ${result.expected}! Chart updated.`;
       this.feedbackColor = COLORS.successSea;
+      this.solveFlash = 1;
       this.environment.particles.emitBurst(940, 380, {
-        count: 24,
+        count: 28,
         color: COLORS.goldGlow,
-        speed: 145,
-        life: 0.78,
+        speed: 155,
+        life: 0.85,
       });
 
       this.context.storage.recordPuzzleComplete(this.level, this.puzzle, 100);
-      this.feedbackTimer = 1.05;
+      this.feedbackTimer = 1.25;
     } else if (result.status === 'low') {
-      this.context.audio.playBeadClack(0.68);
+      this.context.audio.playWrongTone();
       this.feedbackMessage = `${result.submitted} is too low — raise the beads higher.`;
       this.feedbackColor = COLORS.goldBright;
+      this.errorShake = 0.28;
     } else {
-      this.context.audio.playBeadClack(0.62);
+      this.context.audio.playWrongTone();
       this.feedbackMessage = `${result.submitted} is too high — lower the beads slightly.`;
       this.feedbackColor = '#e89687';
+      this.errorShake = 0.28;
     }
   }
 
@@ -137,6 +142,13 @@ export class PlayScene {
     this.environment.update(dt * (reduced ? 0.18 : 1));
     this.abacus.update(dt);
 
+    if (this.solveFlash > 0) {
+      this.solveFlash = Math.max(0, this.solveFlash - dt * 1.4);
+    }
+    if (this.errorShake > 0) {
+      this.errorShake = Math.max(0, this.errorShake - dt);
+    }
+
     if (this.feedbackTimer > 0) {
       this.feedbackTimer -= dt;
       if (this.feedbackTimer <= 0) {
@@ -153,6 +165,15 @@ export class PlayScene {
     this.abacus.render(ctx);
     this._drawPuzzleLedger(ctx);
     this._drawTopBar(ctx);
+
+    // Subtle green-gold celebration veil on correct bearing
+    if (this.solveFlash > 0.01) {
+      ctx.save();
+      ctx.fillStyle = `rgba(62, 163, 127, ${0.14 * this.solveFlash})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+
     this.environment.renderFrame(ctx);
   }
 
@@ -185,7 +206,8 @@ export class PlayScene {
 
   _drawPuzzleLedger(ctx) {
     const p = this.calc.getActivePuzzle();
-    const x = 678;
+    const shakeX = this.errorShake > 0 ? Math.sin(this.errorShake * 46) * 6 * (this.errorShake / 0.28) : 0;
+    const x = 678 + shakeX;
     const y = 194;
     const w = 522;
     const h = 436;
@@ -213,12 +235,24 @@ export class PlayScene {
     ctx.font = '600 10.5px "Inter", system-ui, sans-serif';
     ctx.fillStyle = COLORS.tealMist;
     ctx.letterSpacing = '2.4px';
-    ctx.fillText(`PUZZLE ${p.id}  ·  CALCULATION LEDGER`, cx, y + 36);
+    ctx.fillText(`PUZZLE ${p.id}  ·  CALCULATION LEDGER`, cx, y + 32);
+
+    // 4-puzzle progress pips
+    for (let i = 1; i <= 4; i += 1) {
+      const px = cx + (i - 2.5) * 24;
+      const py = y + 50;
+      const done = i < this.puzzle || (i === this.puzzle && this.solveFlash > 0.2);
+      const current = i === this.puzzle;
+      ctx.fillStyle = done ? COLORS.successSea : current ? COLORS.goldBright : 'rgba(138, 208, 216, 0.22)';
+      ctx.beginPath();
+      ctx.arc(px, py, current ? 4.5 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.font = '700 26px "Cinzel", Georgia, serif';
     ctx.fillStyle = COLORS.creamParchment;
     ctx.letterSpacing = '2px';
-    ctx.fillText(p.title.toUpperCase(), cx, y + 72);
+    ctx.fillText(p.title.toUpperCase(), cx, y + 78);
 
     // Target calculation brass box
     ctx.fillStyle = 'rgba(5, 13, 23, 0.78)';
