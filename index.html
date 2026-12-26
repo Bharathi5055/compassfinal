@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="Compass Abacus — A nautical mathematical puzzle adventure featuring interactive abacus mechanics, compass navigation, pressure gauges, and storm challenges." />
+  <meta name="theme-color" content="#081421" />
+  <title>Compass Abacus — Nautical Mathematical Puzzle Adventure</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/reset.css" />
+  <link rel="stylesheet" href="css/main.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <main class="viewport-frame" aria-label="Compass Abacus Game Viewport">
+      <canvas id="game-canvas" width="1280" height="720" tabindex="0" role="application" aria-label="Compass Abacus interactive nautical puzzle canvas"></canvas>
+      <div id="ui-layer" class="ui-layer" aria-live="polite"></div>
+    </main>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

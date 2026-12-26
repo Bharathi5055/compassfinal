@@ -1,0 +1,89 @@
+/* Compass Abacus — Nautical Design Tokens & Viewport Layout */
+:root {
+  /* Core Palette: Navy, Ocean Teal, Brass Gold, Parchment Cream */
+  --navy-abyss: #050d17;
+  --navy-deep: #081421;
+  --navy-mid: #0e2238;
+  --navy-slate: #16324f;
+
+  --teal-dark: #0f4c5c;
+  --teal-ocean: #1b6b7a;
+  --teal-crest: #3693a3;
+  --teal-mist: #8ad0d8;
+
+  --gold-dark: #8c6223;
+  --gold-brass: #c9973e;
+  --gold-bright: #e8c16a;
+  --gold-glow: #ffdf8e;
+
+  --cream-parchment: #f5ead2;
+  --cream-soft: #e6d7b9;
+  --ink-sepia: #2c2013;
+
+  --danger-storm: #b84a39;
+  --success-sea: #3ea37f;
+
+  /* Typography */
+  --font-display: 'Cinzel', Georgia, serif;
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  --font-ui: 'Inter', system-ui, -apple-system, sans-serif;
+
+  /* Motion */
+  --ease-nautical: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html,
+body {
+  background-color: var(--navy-abyss);
+  background-image: radial-gradient(circle at 50% 42%, var(--navy-mid) 0%, var(--navy-deep) 55%, var(--navy-abyss) 100%);
+  color: var(--cream-parchment);
+  font-family: var(--font-ui);
+}
+
+.app-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.viewport-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#game-canvas {
+  display: block;
+  background-color: var(--navy-deep);
+  outline: none;
+  box-shadow:
+    0 0 0 1px rgba(201, 151, 62, 0.28),
+    0 24px 64px rgba(0, 0, 0, 0.65),
+    inset 0 0 80px rgba(8, 20, 33, 0.55);
+}
+
+#game-canvas:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--gold-bright),
+    0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+.ui-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ui-layer > * {
+  pointer-events: auto;
+}
