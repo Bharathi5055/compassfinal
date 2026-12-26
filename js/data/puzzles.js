@@ -133,12 +133,14 @@ export const PUZZLES = Object.freeze([
     bearingTarget: 270,
   }),
 
-  // ── LEVEL 3: AMBER ARCHIPELAGO (Two-Step +/- & Light Drift) ──────────
+  // ── LEVEL 3: AMBER ARCHIPELAGO (Compass Navigation Challenges) ───────
   Object.freeze({
     id: '3-1',
     level: 3,
     index: 1,
     title: 'Coral Drift',
+    operationType: 'NAVIGATION',
+    cardinal: 'NE',
     prompt: 'From 56 knots, gain 24 knots and lose 10 in the swell.',
     expression: '56 + 24 - 10',
     startValue: 56,
@@ -152,6 +154,8 @@ export const PUZZLES = Object.freeze([
     level: 3,
     index: 2,
     title: 'Spice Ledger',
+    operationType: 'NAVIGATION',
+    cardinal: 'SE',
     prompt: 'Tally 120 amber jars, add 45, then deliver 30 ashore.',
     expression: '120 + 45 - 30',
     startValue: 120,
@@ -165,6 +169,8 @@ export const PUZZLES = Object.freeze([
     level: 3,
     index: 3,
     title: 'Sunlit Channel',
+    operationType: 'NAVIGATION',
+    cardinal: 'S',
     prompt: 'Adjust heading 210 by subtracting 55 and adding 25.',
     expression: '210 - 55 + 25',
     startValue: 210,
@@ -178,6 +184,8 @@ export const PUZZLES = Object.freeze([
     level: 3,
     index: 4,
     title: 'Lagoon Sounding',
+    operationType: 'NAVIGATION',
+    cardinal: 'NW',
     prompt: 'Add 148 and 62, then trim 40 for the sandbar drift.',
     expression: '148 + 62 - 40',
     startValue: 148,

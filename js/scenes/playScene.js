@@ -4,6 +4,7 @@ import { getLevelById } from '../data/levels.js';
 import { NauticalEnvironment } from '../systems/environment.js';
 import { CalculationEngine } from '../systems/calculationEngine.js';
 import { Abacus } from '../entities/abacus.js';
+import { NavigationCompass, getCardinalLabel } from '../entities/compass.js';
 import { TutorialOverlay } from '../ui/tutorialOverlay.js';
 
 const { VIRTUAL_WIDTH: W, VIRTUAL_HEIGHT: H, COLORS } = CONFIG;
@@ -29,6 +30,12 @@ export class PlayScene {
       height: 392,
       columns: 4,
       onChange: (value, meta) => this._handleAbacusChange(value, meta),
+    });
+
+    this.compass = new NavigationCompass({
+      cx: 939,
+      cy: 120,
+      radius: 56,
     });
 
     this.feedbackMessage = '';
@@ -155,6 +162,18 @@ export class PlayScene {
     this.environment.update(dt * (reduced ? 0.18 : 1));
     this.abacus.update(dt);
 
+    // Drive compass needle smoothly toward heading mapped from abacus error vs target bearing
+    const p = this.calc.getActivePuzzle();
+    const diff = this.abacus.getValue() - p.answer;
+    const clampedOffset = Math.max(-140, Math.min(140, diff * 2.2));
+    this.compass.setState({
+      heading: (p.bearingTarget + clampedOffset + 360) % 360,
+      bearingTarget: p.bearingTarget,
+      declination: p.declination || 0,
+      aligned: diff === 0,
+    });
+    this.compass.update(dt);
+
     if (this.solveFlash > 0) {
       this.solveFlash = Math.max(0, this.solveFlash - dt * 1.4);
     }
@@ -177,6 +196,9 @@ export class PlayScene {
     this.environment.renderBackdrop(ctx, t);
     this.abacus.render(ctx);
     this._drawPuzzleLedger(ctx);
+    if (this.level !== 1) {
+      this._drawCompassCluster(ctx, t);
+    }
     this._drawTopBar(ctx);
     this.tutorial.render(ctx, {
       level: this.level,
@@ -195,6 +217,42 @@ export class PlayScene {
     }
 
     this.environment.renderFrame(ctx);
+  }
+
+  _drawCompassCluster(ctx, elapsed) {
+    const p = this.calc.getActivePuzzle();
+    this.compass.render(ctx, elapsed);
+
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 10px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = COLORS.tealMist;
+    ctx.letterSpacing = '2px';
+
+    // Target bearing & cardinal readout left of compass
+    ctx.textAlign = 'right';
+    ctx.fillText('TARGET BEARING', this.compass.cx - 76, this.compass.cy - 10);
+    ctx.font = '700 16px "Cinzel", Georgia, serif';
+    ctx.fillStyle = COLORS.goldGlow;
+    ctx.fillText(
+      `${String(p.bearingTarget).padStart(3, '0')}° ${getCardinalLabel(p.bearingTarget)}`,
+      this.compass.cx - 76,
+      this.compass.cy + 12
+    );
+
+    // Declination / magnetic drift readout right of compass
+    ctx.textAlign = 'left';
+    ctx.font = '600 10px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = p.declination !== 0 ? '#e89687' : 'rgba(138, 208, 216, 0.72)';
+    ctx.fillText(p.declination !== 0 ? 'DECLINATION DRIFT' : 'COMPASS LOCK', this.compass.cx + 76, this.compass.cy - 10);
+    ctx.font = '700 16px "Cinzel", Georgia, serif';
+    ctx.fillStyle = p.declination !== 0 ? '#f3c4bc' : COLORS.successSea;
+    const declText =
+      p.declination === 0
+        ? 'CLEAR'
+        : `${p.declination > 0 ? '+' : ''}${p.declination}°`;
+    ctx.fillText(declText, this.compass.cx + 76, this.compass.cy + 12);
+    ctx.restore();
   }
 
   _drawTopBar(ctx) {
