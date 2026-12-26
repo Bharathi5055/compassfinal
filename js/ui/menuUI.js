@@ -1,4 +1,5 @@
 import { CONFIG } from '../core/config.js';
+import { isFullscreen, toggleFullscreen } from '../core/fullscreen.js';
 
 const ICON_SOUND_ON = `
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -147,6 +148,14 @@ export class MenuUI {
           <button type="button" class="toggle-switch" id="toggle-motion">Off</button>
         </div>
 
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Fullscreen</div>
+            <div class="setting-desc">Expand viewport to fill the display (F).</div>
+          </div>
+          <button type="button" class="toggle-switch" id="toggle-fullscreen">Off</button>
+        </div>
+
         <div class="danger-zone">
           <div>
             <div class="setting-label">Voyage Progress</div>
@@ -174,6 +183,7 @@ export class MenuUI {
     this.toggleSfx = this.settingsModal.querySelector('#toggle-sfx');
     this.toggleAmbient = this.settingsModal.querySelector('#toggle-ambient');
     this.toggleMotion = this.settingsModal.querySelector('#toggle-motion');
+    this.toggleFullscreen = this.settingsModal.querySelector('#toggle-fullscreen');
     this.saveSummary = this.settingsModal.querySelector('#save-summary');
     this.btnResetSave = this.settingsModal.querySelector('#btn-reset-save');
   }
@@ -261,6 +271,16 @@ export class MenuUI {
       this.syncState();
     });
 
+    this.toggleFullscreen.addEventListener('click', async () => {
+      this.audio.playClick();
+      await toggleFullscreen();
+      this.syncState();
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      this.syncState();
+    });
+
     this.btnResetSave.addEventListener('click', () => {
       this.audio.playClick();
       if (!this.confirmReset) {
@@ -330,6 +350,7 @@ export class MenuUI {
     this._setSwitch(this.toggleSfx, settings.sfxEnabled);
     this._setSwitch(this.toggleAmbient, settings.ambientEnabled);
     this._setSwitch(this.toggleMotion, settings.reducedMotion);
+    this._setSwitch(this.toggleFullscreen, isFullscreen());
 
     this.saveSummary.textContent = canContinue
       ? `Level ${data.currentLevel}, Puzzle ${data.currentPuzzle} · ${data.totalScore} pts`

@@ -4,6 +4,7 @@ import { StateManager, SCREEN_MODES } from './core/state.js';
 import { SceneManager } from './core/sceneManager.js';
 import { TweenManager } from './core/animation.js';
 import { AssetLoader } from './core/loader.js';
+import { toggleFullscreen } from './core/fullscreen.js';
 import { Renderer } from './systems/renderer.js';
 import { StorageManager } from './systems/storage.js';
 import { AudioManager } from './audio/audioManager.js';
@@ -110,6 +111,10 @@ function bootstrap() {
   window.addEventListener('keydown', (e) => {
     if (e.key === '`') {
       renderer.toggleDebug();
+      return;
+    }
+    if (e.key === 'f' || e.key === 'F') {
+      toggleFullscreen();
       return;
     }
     scenes.onKeyDown(e);
