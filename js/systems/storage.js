@@ -6,7 +6,9 @@ const DEFAULT_SAVE = Object.freeze({
   currentLevel: 1,
   currentPuzzle: 1,
   totalScore: 0,
-  completedPuzzles: [],
+  completedPuzzles: [], // array of "level-puzzle", e.g. "1-1"
+  levelStars: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+  levelBestScores: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
   settings: {
     sfxEnabled: true,
     ambientEnabled: true,
@@ -16,7 +18,7 @@ const DEFAULT_SAVE = Object.freeze({
 
 /**
  * LocalStorage persistence manager for Compass Abacus.
- * Fails gracefully in restricted or private browsing environments.
+ * Tracks progressive level unlocking, per-level stars, puzzle completions, and settings.
  */
 export class StorageManager {
   constructor(key = CONFIG.STORAGE_KEY) {
@@ -28,6 +30,8 @@ export class StorageManager {
     return {
       ...DEFAULT_SAVE,
       completedPuzzles: [],
+      levelStars: { ...DEFAULT_SAVE.levelStars },
+      levelBestScores: { ...DEFAULT_SAVE.levelBestScores },
       settings: { ...DEFAULT_SAVE.settings },
     };
   }
@@ -41,6 +45,14 @@ export class StorageManager {
         ...this._cloneDefault(),
         ...parsed,
         completedPuzzles: Array.isArray(parsed.completedPuzzles) ? parsed.completedPuzzles : [],
+        levelStars: {
+          ...DEFAULT_SAVE.levelStars,
+          ...(parsed.levelStars || {}),
+        },
+        levelBestScores: {
+          ...DEFAULT_SAVE.levelBestScores,
+          ...(parsed.levelBestScores || {}),
+        },
         settings: {
           ...DEFAULT_SAVE.settings,
           ...(parsed.settings || {}),
@@ -69,6 +81,70 @@ export class StorageManager {
 
   hasProgress() {
     return Boolean(this.data.hasProgress);
+  }
+
+  /**
+   * Returns progress summary for a given level id (1..5).
+   * @param {number} levelId
+   */
+  getLevelProgress(levelId) {
+    const prefix = `${levelId}-`;
+    const completedCount = this.data.completedPuzzles.filter((k) => k.startsWith(prefix)).length;
+    const stars = this.data.levelStars[levelId] || 0;
+    const bestScore = this.data.levelBestScores[levelId] || 0;
+    const unlocked = levelId <= this.data.unlockedLevel;
+    const completed = completedCount >= CONFIG.PUZZLES_PER_LEVEL;
+
+    return {
+      levelId,
+      unlocked,
+      completed,
+      completedCount,
+      totalPuzzles: CONFIG.PUZZLES_PER_LEVEL,
+      stars,
+      bestScore,
+    };
+  }
+
+  /**
+   * Marks a single puzzle complete and progressively unlocks the next level
+   * once all 4 puzzles of the current level are solved.
+   */
+  recordPuzzleComplete(levelId, puzzleId, pointsEarned = 0) {
+    const key = `${levelId}-${puzzleId}`;
+    if (!this.data.completedPuzzles.includes(key)) {
+      this.data.completedPuzzles.push(key);
+    }
+
+    this.data.totalScore += Math.max(0, pointsEarned);
+    this.data.hasProgress = true;
+
+    const progress = this.getLevelProgress(levelId);
+    if (progress.completed && levelId < CONFIG.TOTAL_LEVELS) {
+      this.data.unlockedLevel = Math.max(this.data.unlockedLevel, levelId + 1);
+    }
+
+    this._persist();
+    return progress;
+  }
+
+  /**
+   * Saves star rating (0–3) and best score for a level, ensuring progressive unlock.
+   */
+  recordLevelComplete(levelId, stars = 1, levelScore = 0) {
+    const clampedStars = Math.max(0, Math.min(3, Math.round(stars)));
+    this.data.levelStars[levelId] = Math.max(this.data.levelStars[levelId] || 0, clampedStars);
+    this.data.levelBestScores[levelId] = Math.max(
+      this.data.levelBestScores[levelId] || 0,
+      Math.max(0, levelScore)
+    );
+
+    if (levelId < CONFIG.TOTAL_LEVELS) {
+      this.data.unlockedLevel = Math.max(this.data.unlockedLevel, levelId + 1);
+    }
+
+    this.data.hasProgress = true;
+    this._persist();
   }
 
   updateSettings(partial) {
