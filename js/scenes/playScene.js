@@ -175,7 +175,7 @@ export class PlayScene {
         this.context.storage.updateProgress({ currentLevel: this.level, currentPuzzle: 1 });
         this._loadCurrentPuzzle();
       } else {
-        this.scenes.switchTo(SCREEN_MODES.LEVEL_SELECT, {}, { duration: 0.4 });
+        this.scenes.switchTo(SCREEN_MODES.RESULTS, {}, { duration: 0.55 });
       }
     }
   }

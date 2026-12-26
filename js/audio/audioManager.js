@@ -161,6 +161,34 @@ export class AudioManager {
   }
 
   /**
+   * Triumphant harmonic fanfare upon completing all 5 seas (20 puzzles).
+   */
+  playVictoryFanfare() {
+    if (!this.sfxEnabled) return;
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const notes = [392.0, 523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = now + i * 0.1;
+      osc.type = i >= 4 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.095, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.65);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.68);
+    });
+  }
+
+  /**
    * Gentle filtered ocean surf ambience.
    */
   startAmbient() {

@@ -12,6 +12,7 @@ import { LoadingScene } from './scenes/loadingScene.js';
 import { TitleScene } from './scenes/titleScene.js';
 import { LevelSelectScene } from './scenes/levelSelectScene.js';
 import { PlayScene } from './scenes/playScene.js';
+import { VictoryScene } from './scenes/victoryScene.js';
 
 function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -67,6 +68,7 @@ function bootstrap() {
   scenes.register(SCREEN_MODES.TITLE, new TitleScene());
   scenes.register(SCREEN_MODES.LEVEL_SELECT, new LevelSelectScene());
   scenes.register(SCREEN_MODES.PLAYING, new PlayScene());
+  scenes.register(SCREEN_MODES.RESULTS, new VictoryScene());
 
   const engine = new GameEngine({
     viewport,
