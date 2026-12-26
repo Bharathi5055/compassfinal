@@ -253,12 +253,13 @@ export const PUZZLES = Object.freeze([
     bearingTarget: 330,
   }),
 
-  // ── LEVEL 5: KRAKEN DEEP (Master Multi-Step Bearings) ────────────────
+  // ── LEVEL 5: KRAKEN DEEP (Final Master Navigator Challenge) ──────────
   Object.freeze({
     id: '5-1',
     level: 5,
     index: 1,
     title: 'Abyssal Depth',
+    operationType: 'MASTER',
     prompt: 'Begin at 420 fathoms, add 185, then ascend 95 fathoms.',
     expression: '420 + 185 - 95',
     startValue: 420,
@@ -272,6 +273,7 @@ export const PUZZLES = Object.freeze([
     level: 5,
     index: 2,
     title: 'Rudder Torque',
+    operationType: 'MASTER',
     prompt: 'Compute 16 × 25 and add 240 to hold the helm true.',
     expression: '(16 × 25) + 240',
     startValue: 240,
@@ -285,6 +287,7 @@ export const PUZZLES = Object.freeze([
     level: 5,
     index: 3,
     title: 'Trench Chart',
+    operationType: 'MASTER',
     prompt: 'Add 750 and 165, then subtract 115 for the current shift.',
     expression: '750 + 165 - 115',
     startValue: 750,
@@ -298,6 +301,7 @@ export const PUZZLES = Object.freeze([
     level: 5,
     index: 4,
     title: 'Crown Bearing',
+    operationType: 'MASTER',
     prompt: 'Solve the final chart bearing: (300 × 3) + 125 - 25.',
     expression: '(300 × 3) + 125 - 25',
     startValue: 300,

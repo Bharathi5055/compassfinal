@@ -142,16 +142,18 @@ export class PlayScene {
       this.feedbackTimer = 1.25;
     } else if (result.status === 'low') {
       this.levelMistakes += 1;
-      this.pressureGauge.addPressure(24);
+      const spike = this.level === 5 ? 28 : 24;
+      this.pressureGauge.addPressure(spike);
       this.context.audio.playWrongTone();
-      this.feedbackMessage = `${result.submitted} is too low — pressure rising!`;
+      this.feedbackMessage = `${result.submitted} is too low — pressure +${spike}%!`;
       this.feedbackColor = COLORS.goldBright;
       this.errorShake = 0.28;
     } else {
       this.levelMistakes += 1;
-      this.pressureGauge.addPressure(24);
+      const spike = this.level === 5 ? 28 : 24;
+      this.pressureGauge.addPressure(spike);
       this.context.audio.playWrongTone();
-      this.feedbackMessage = `${result.submitted} is too high — pressure rising!`;
+      this.feedbackMessage = `${result.submitted} is too high — pressure +${spike}%!`;
       this.feedbackColor = '#e89687';
       this.errorShake = 0.28;
     }
@@ -270,7 +272,7 @@ export class PlayScene {
     ctx.font = '500 10px "Inter", system-ui, sans-serif';
     ctx.fillStyle = 'rgba(230, 215, 185, 0.72)';
     ctx.letterSpacing = '1.4px';
-    ctx.fillText('MISTAKES +24%', this.pressureGauge.cx + 72, this.pressureGauge.cy - 8);
+    ctx.fillText(this.level === 5 ? 'MISTAKES +28%' : 'MISTAKES +24%', this.pressureGauge.cx + 72, this.pressureGauge.cy - 8);
     ctx.fillStyle = 'rgba(138, 208, 216, 0.76)';
     ctx.fillText('SOLVED  -16%', this.pressureGauge.cx + 72, this.pressureGauge.cy + 12);
     ctx.restore();
