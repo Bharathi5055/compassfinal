@@ -4,6 +4,7 @@ import { getLevelById } from '../data/levels.js';
 import { NauticalEnvironment } from '../systems/environment.js';
 import { DeclinationStormSystem } from '../systems/stormSystem.js';
 import { CalculationEngine } from '../systems/calculationEngine.js';
+import { LedgerTimer } from '../systems/timerSystem.js';
 import { Abacus } from '../entities/abacus.js';
 import { NavigationCompass, getCardinalLabel } from '../entities/compass.js';
 import { PressureGauge } from '../entities/pressureGauge.js';
@@ -24,6 +25,8 @@ export class PlayScene {
     this.environment = new NauticalEnvironment();
     this.storm = new DeclinationStormSystem();
     this.calc = new CalculationEngine();
+    this.timer = new LedgerTimer(75);
+    this.paused = false;
     this.tutorial = new TutorialOverlay();
 
     this.abacus = new Abacus({
@@ -57,6 +60,9 @@ export class PlayScene {
 
     this.backRect = { x: 42, y: 36, w: 120, h: 36 };
     this.chartRect = { x: 172, y: 36, w: 142, h: 36 };
+    this.pauseRect = { x: 324, y: 36, w: 96, h: 36 };
+    this.resumeRect = { x: W * 0.5 - 110, y: 332, w: 220, h: 46 };
+    this.restartRect = { x: W * 0.5 - 110, y: 392, w: 220, h: 44 };
     this.checkBtnRect = { x: 704, y: 548, w: 300, h: 48 };
     this.hintBtnRect = { x: 1018, y: 548, w: 156, h: 48 };
     this.hovered = null;
@@ -95,6 +101,8 @@ export class PlayScene {
     });
 
     this.abacus.setValue(p.startValue, true);
+    this.timer.start(this.levelData.timePerPuzzle);
+    this.paused = false;
     this.feedbackMessage = 'Set the beads to the target answer and press Check.';
     this.feedbackColor = 'rgba(138, 208, 216, 0.85)';
     this.feedbackTimer = 0;
@@ -180,11 +188,31 @@ export class PlayScene {
     }
   }
 
+  _togglePause() {
+    this.paused = !this.paused;
+    if (this.paused) this.timer.pause();
+    else this.timer.resume();
+    this.context.audio.playClick();
+  }
+
   update(dt) {
+    if (this.paused) return;
+
     const reduced = this.context.storage?.getSettings().reducedMotion;
     this.environment.update(dt * (reduced ? 0.18 : 1));
     this.storm.update(dt * (reduced ? 0.2 : 1));
     this.abacus.update(dt);
+
+    if (this.feedbackTimer <= 0) {
+      const justExpired = this.timer.update(dt);
+      if (justExpired) {
+        this.context.audio.playWrongTone();
+        this.pressureGauge.addPressure(15);
+        this.feedbackMessage = 'Ledger time expired — pressure +15%! Timer refreshed.';
+        this.feedbackColor = '#f3c4bc';
+        this.timer.start(this.levelData.timePerPuzzle);
+      }
+    }
 
     // Drive compass needle smoothly toward heading mapped from abacus error vs target bearing
     const p = this.calc.getActivePuzzle();
@@ -245,6 +273,42 @@ export class PlayScene {
     }
 
     this.environment.renderFrame(ctx);
+
+    if (this.paused) {
+      this._drawPauseOverlay(ctx);
+    }
+  }
+
+  _drawPauseOverlay(ctx) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 11, 20, 0.78)';
+    ctx.fillRect(0, 0, W, H);
+
+    const cardX = W * 0.5 - 200;
+    const cardY = 232;
+    const cardW = 400;
+    const cardH = 248;
+    ctx.fillStyle = 'rgba(12, 30, 48, 0.96)';
+    ctx.strokeStyle = 'rgba(232, 193, 106, 0.58)';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(cardX, cardY, cardW, cardH);
+    ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 28px "Cinzel", Georgia, serif';
+    ctx.fillStyle = COLORS.goldGlow;
+    ctx.letterSpacing = '4px';
+    ctx.fillText('VOYAGE PAUSED', W * 0.5, 282);
+
+    ctx.font = '500 11px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = COLORS.tealMist;
+    ctx.letterSpacing = '2px';
+    ctx.fillText(`TIMER FROZEN AT ${this.timer.format()}`, W * 0.5, 312);
+
+    this._drawBtn(ctx, this.resumeRect, 'RESUME (P)', this.hovered === 'resume');
+    this._drawBtn(ctx, this.restartRect, 'RESTART PUZZLE', this.hovered === 'restart');
+    ctx.restore();
   }
 
   _drawPressureCluster(ctx, elapsed) {
@@ -318,6 +382,37 @@ export class PlayScene {
   _drawTopBar(ctx) {
     this._drawBtn(ctx, this.backRect, '←  HOME', this.hovered === 'back');
     this._drawBtn(ctx, this.chartRect, 'VOYAGE CHART', this.hovered === 'chart');
+    this._drawBtn(ctx, this.pauseRect, this.paused ? 'RESUME' : 'PAUSE (P)', this.hovered === 'pause');
+
+    // Countdown ledger timer pill top-right (shifted left on Level 1 to clear GUIDE button)
+    const timerX = this.level === 1 ? W - 302 : W - 166;
+    const timerStatus = this.timer.getStatus();
+    const timerColor =
+      timerStatus === 'CRITICAL'
+        ? '#f3c4bc'
+        : timerStatus === 'WARNING'
+          ? COLORS.goldGlow
+          : COLORS.creamParchment;
+    ctx.save();
+    ctx.fillStyle =
+      timerStatus === 'CRITICAL' ? 'rgba(120, 38, 28, 0.85)' : 'rgba(8, 20, 33, 0.84)';
+    ctx.strokeStyle =
+      timerStatus === 'CRITICAL'
+        ? '#e89687'
+        : timerStatus === 'WARNING'
+          ? COLORS.goldBright
+          : 'rgba(201, 151, 62, 0.5)';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(timerX, 36, 124, 36);
+    ctx.strokeRect(timerX, 36, 124, 36);
+
+    ctx.font = '700 14px "Cinzel", Georgia, serif';
+    ctx.fillStyle = timerColor;
+    ctx.letterSpacing = '2px';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(this.timer.format(), timerX + 62, 54);
+    ctx.restore();
 
     ctx.save();
     ctx.textAlign = 'center';
@@ -503,6 +598,16 @@ export class PlayScene {
   }
 
   onPointerMove(point) {
+    if (this.paused) {
+      if (this._inRect(point, this.resumeRect)) this.hovered = 'resume';
+      else if (this._inRect(point, this.restartRect)) this.hovered = 'restart';
+      else this.hovered = null;
+      if (this.context.viewport?.canvas) {
+        this.context.viewport.canvas.style.cursor = this.hovered ? 'pointer' : 'default';
+      }
+      return;
+    }
+
     this.abacus.onPointerMove(point);
     const tutHover = this.level === 1 && this.tutorial.onPointerMove(point);
 
@@ -510,6 +615,7 @@ export class PlayScene {
     if (tutHover) this.hovered = 'guide';
     else if (this._inRect(point, this.backRect)) this.hovered = 'back';
     else if (this._inRect(point, this.chartRect)) this.hovered = 'chart';
+    else if (this._inRect(point, this.pauseRect)) this.hovered = 'pause';
     else if (this._inRect(point, this.checkBtnRect)) this.hovered = 'check';
     else if (this._inRect(point, this.hintBtnRect)) this.hovered = 'hint';
     else this.hovered = null;
@@ -526,6 +632,21 @@ export class PlayScene {
   }
 
   onPointerDown(point) {
+    if (this.paused) {
+      if (this._inRect(point, this.resumeRect)) {
+        this._togglePause();
+      } else if (this._inRect(point, this.restartRect)) {
+        this.context.audio.playClick();
+        this._loadCurrentPuzzle();
+      }
+      return;
+    }
+
+    if (this._inRect(point, this.pauseRect)) {
+      this._togglePause();
+      return;
+    }
+
     if (this.level === 1 && this.tutorial.onPointerDown(point)) {
       this.context.audio.playClick();
       return;
@@ -561,6 +682,18 @@ export class PlayScene {
   }
 
   onKeyDown(e) {
+    if (e.key === 'p' || e.key === 'P') {
+      this._togglePause();
+      return;
+    }
+
+    if (this.paused) {
+      if (e.key === 'Escape') {
+        this._togglePause();
+      }
+      return;
+    }
+
     if (this.abacus.onKeyDown(e)) {
       e.preventDefault();
       return;
