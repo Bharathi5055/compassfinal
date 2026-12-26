@@ -45,7 +45,10 @@ export class PlayScene {
     });
   }
 
-  update() {}
+  update(dt) {
+    const reduced = this.context.storage?.getSettings().reducedMotion;
+    this.environment.update(dt * (reduced ? 0.18 : 1));
+  }
 
   render(ctx, elapsed) {
     const { renderer } = this.context;

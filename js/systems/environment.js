@@ -1,16 +1,20 @@
 import { CONFIG } from '../core/config.js';
+import { ParticleSystem } from './particles.js';
 
 const { VIRTUAL_WIDTH: W, VIRTUAL_HEIGHT: H, COLORS } = CONFIG;
 
 /**
  * Compass Abacus — Rich Nautical Environment Layer
  * Renders detailed ocean depth backgrounds, engraved navigation charts,
- * bathymetric contours, sea mist layers, and decorative brass machinery.
+ * bathymetric contours, animated volumetric lights, drifting sea mist,
+ * glowing floating particles, wave crest highlights, and brass machinery.
  */
 export class NauticalEnvironment {
   constructor() {
     this.stormIntensity = 0; // 0 = calm, 1 = tempest
     this.accentColor = COLORS.tealCrest;
+    this.particles = new ParticleSystem();
+    this.particles.seedAmbient(38);
   }
 
   /**
@@ -23,6 +27,14 @@ export class NauticalEnvironment {
   }
 
   /**
+   * Advances animated environment particles.
+   * @param {number} dt
+   */
+  update(dt) {
+    this.particles.update(dt);
+  }
+
+  /**
    * Renders the full environment stack behind gameplay instruments.
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} elapsed
@@ -31,7 +43,11 @@ export class NauticalEnvironment {
     this._drawOceanDepth(ctx, elapsed);
     this._drawNavigationChart(ctx, elapsed);
     this._drawBathymetricContours(ctx, elapsed);
+    this._drawVolumetricLightShafts(ctx, elapsed);
+    this._drawLighthouseBeam(ctx, elapsed);
     this._drawDecorativeMachinery(ctx, elapsed);
+    this._drawBeaconLights(ctx, elapsed);
+    this.particles.render(ctx, elapsed, 0.72);
     this._drawOceanWaves(ctx, elapsed);
     this._drawSeaMist(ctx, elapsed);
   }
@@ -305,14 +321,90 @@ export class NauticalEnvironment {
     ctx.restore();
   }
 
-  _drawOceanWaves(ctx, elapsed) {
-    const speedBoost = 1 + this.stormIntensity * 0.9;
-    this._drawWave(ctx, 590, 14 + this.stormIntensity * 7, 0.008, elapsed * 0.65 * speedBoost, 'rgba(15, 76, 92, 0.44)');
-    this._drawWave(ctx, 624, 11 + this.stormIntensity * 5, 0.011, -elapsed * 0.85 * speedBoost, 'rgba(27, 107, 122, 0.42)');
-    this._drawWave(ctx, 660, 8 + this.stormIntensity * 4, 0.014, elapsed * 1.1 * speedBoost, 'rgba(10, 26, 44, 0.72)');
+  _drawVolumetricLightShafts(ctx, elapsed) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const sway = Math.sin(elapsed * 0.28) * 38;
+    const shafts = [
+      { x: 260 + sway, w: 150, alpha: 0.045 },
+      { x: 640 - sway * 0.7, w: 220, alpha: 0.055 },
+      { x: 990 + sway * 0.5, w: 130, alpha: 0.04 },
+    ];
+
+    for (const s of shafts) {
+      const grad = ctx.createLinearGradient(s.x, 0, s.x - 140, H * 0.85);
+      grad.addColorStop(0, `rgba(232, 193, 106, ${s.alpha * (1 - this.stormIntensity * 0.45)})`);
+      grad.addColorStop(0.55, `rgba(138, 208, 216, ${s.alpha * 0.55})`);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(s.x - s.w * 0.4, 0);
+      ctx.lineTo(s.x + s.w * 0.4, 0);
+      ctx.lineTo(s.x - 80 + s.w * 0.9, H * 0.88);
+      ctx.lineTo(s.x - 220, H * 0.88);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
-  _drawWave(ctx, baseY, amp, freq, phase, color) {
+  _drawLighthouseBeam(ctx, elapsed) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const originX = 114;
+    const originY = 580;
+    const sweepAngle = -0.52 + Math.sin(elapsed * 0.36) * 0.26;
+    const len = 760;
+    const spread = 0.14;
+
+    const grad = ctx.createRadialGradient(originX, originY, 6, originX, originY, len);
+    grad.addColorStop(0, 'rgba(255, 223, 142, 0.20)');
+    grad.addColorStop(0.4, 'rgba(232, 193, 106, 0.06)');
+    grad.addColorStop(1, 'rgba(232, 193, 106, 0)');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(originX, originY);
+    ctx.lineTo(originX + Math.cos(sweepAngle - spread) * len, originY + Math.sin(sweepAngle - spread) * len);
+    ctx.lineTo(originX + Math.cos(sweepAngle + spread) * len, originY + Math.sin(sweepAngle + spread) * len);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawBeaconLights(ctx, elapsed) {
+    const beacons = [
+      { x: 92, y: H - 82, color: 'rgba(255, 223, 142,', phase: 0 },
+      { x: W - 82, y: 86, color: 'rgba(138, 208, 216,', phase: 2.1 },
+    ];
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const b of beacons) {
+      const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 1.9 + b.phase));
+      const g = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, 34);
+      g.addColorStop(0, `${b.color} ${0.42 * pulse})`);
+      g.addColorStop(1, `${b.color} 0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = `${b.color} ${0.85 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawOceanWaves(ctx, elapsed) {
+    const speedBoost = 1 + this.stormIntensity * 0.9;
+    this._drawWave(ctx, 590, 14 + this.stormIntensity * 7, 0.008, elapsed * 0.65 * speedBoost, 'rgba(15, 76, 92, 0.44)', true);
+    this._drawWave(ctx, 624, 11 + this.stormIntensity * 5, 0.011, -elapsed * 0.85 * speedBoost, 'rgba(27, 107, 122, 0.42)', true);
+    this._drawWave(ctx, 660, 8 + this.stormIntensity * 4, 0.014, elapsed * 1.1 * speedBoost, 'rgba(10, 26, 44, 0.72)', false);
+  }
+
+  _drawWave(ctx, baseY, amp, freq, phase, color, withCrest = false) {
     ctx.save();
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -323,6 +415,18 @@ export class NauticalEnvironment {
     ctx.lineTo(W, H);
     ctx.closePath();
     ctx.fill();
+
+    if (withCrest) {
+      ctx.strokeStyle = 'rgba(138, 208, 216, 0.14)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 24) {
+        const y = baseY + Math.sin(x * freq + phase) * amp;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -330,17 +434,24 @@ export class NauticalEnvironment {
     ctx.save();
     const mist = ctx.createLinearGradient(0, 490, 0, H);
     mist.addColorStop(0, 'rgba(138, 208, 216, 0)');
-    mist.addColorStop(0.58, 'rgba(138, 208, 216, 0.07)');
-    mist.addColorStop(1, 'rgba(8, 20, 33, 0.34)');
+    mist.addColorStop(0.58, 'rgba(138, 208, 216, 0.08)');
+    mist.addColorStop(1, 'rgba(8, 20, 33, 0.36)');
     ctx.fillStyle = mist;
     ctx.fillRect(0, 490, W, H - 490);
 
-    // Gently drifting mist plumes
-    const drift = Math.sin(elapsed * 0.18) * 60;
-    const plume = ctx.createRadialGradient(W * 0.3 + drift, 595, 20, W * 0.3 + drift, 595, 280);
-    plume.addColorStop(0, 'rgba(138, 208, 216, 0.08)');
-    plume.addColorStop(1, 'rgba(138, 208, 216, 0)');
-    ctx.fillStyle = plume;
+    // Parallax drifting mist plumes
+    const driftA = Math.sin(elapsed * 0.18) * 70;
+    const plumeA = ctx.createRadialGradient(W * 0.28 + driftA, 595, 20, W * 0.28 + driftA, 595, 290);
+    plumeA.addColorStop(0, 'rgba(138, 208, 216, 0.09)');
+    plumeA.addColorStop(1, 'rgba(138, 208, 216, 0)');
+    ctx.fillStyle = plumeA;
+    ctx.fillRect(0, 440, W, 280);
+
+    const driftB = Math.cos(elapsed * 0.14) * 84;
+    const plumeB = ctx.createRadialGradient(W * 0.74 + driftB, 610, 20, W * 0.74 + driftB, 610, 320);
+    plumeB.addColorStop(0, 'rgba(201, 151, 62, 0.055)');
+    plumeB.addColorStop(1, 'rgba(201, 151, 62, 0)');
+    ctx.fillStyle = plumeB;
     ctx.fillRect(0, 440, W, 280);
     ctx.restore();
   }
