@@ -1,0 +1,13 @@
+{
+  "name": "compass-abacus",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Nautical Mathematical Puzzle Adventure built with HTML5 Canvas, Vanilla ES6+ JS, CSS3, and Web Audio API.",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/verify.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
