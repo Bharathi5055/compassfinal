@@ -2,6 +2,7 @@ import { CONFIG } from '../core/config.js';
 import { SCREEN_MODES } from '../core/state.js';
 import { getLevelById } from '../data/levels.js';
 import { NauticalEnvironment } from '../systems/environment.js';
+import { DeclinationStormSystem } from '../systems/stormSystem.js';
 import { CalculationEngine } from '../systems/calculationEngine.js';
 import { Abacus } from '../entities/abacus.js';
 import { NavigationCompass, getCardinalLabel } from '../entities/compass.js';
@@ -21,6 +22,7 @@ export class PlayScene {
     this.puzzle = 1;
     this.levelData = getLevelById(1);
     this.environment = new NauticalEnvironment();
+    this.storm = new DeclinationStormSystem();
     this.calc = new CalculationEngine();
     this.tutorial = new TutorialOverlay();
 
@@ -79,9 +81,17 @@ export class PlayScene {
     this.levelData = getLevelById(this.level);
     const p = this.calc.loadPuzzle(this.level, this.puzzle);
 
+    const stormStrength = this.levelData.hasStorms
+      ? Math.min(1, 0.35 + (this.level - 3) * 0.32)
+      : 0;
     this.environment.setMood({
-      stormIntensity: this.levelData.hasStorms ? (this.level - 2) * 0.28 : 0,
+      stormIntensity: stormStrength,
       accentColor: this.levelData.accent,
+    });
+    this.storm.configure({
+      active: Boolean(this.levelData.hasStorms),
+      intensity: stormStrength,
+      baseDeclination: p.declination || 0,
     });
 
     this.abacus.setValue(p.startValue, true);
@@ -171,16 +181,18 @@ export class PlayScene {
   update(dt) {
     const reduced = this.context.storage?.getSettings().reducedMotion;
     this.environment.update(dt * (reduced ? 0.18 : 1));
+    this.storm.update(dt * (reduced ? 0.2 : 1));
     this.abacus.update(dt);
 
     // Drive compass needle smoothly toward heading mapped from abacus error vs target bearing
     const p = this.calc.getActivePuzzle();
     const diff = this.abacus.getValue() - p.answer;
     const clampedOffset = Math.max(-140, Math.min(140, diff * 2.2));
+    const liveDeclination = this.storm.active ? this.storm.getLiveDeclination() : (p.declination || 0);
     this.compass.setState({
       heading: (p.bearingTarget + clampedOffset + 360) % 360,
       bearingTarget: p.bearingTarget,
-      declination: p.declination || 0,
+      declination: liveDeclination,
       aligned: diff === 0,
     });
     this.compass.update(dt);
@@ -206,6 +218,7 @@ export class PlayScene {
     const t = reduced ? elapsed * 0.2 : elapsed;
 
     this.environment.renderBackdrop(ctx, t);
+    this.storm.render(ctx);
     this.abacus.render(ctx);
     this._drawPuzzleLedger(ctx);
     if (this.level !== 1) {
@@ -291,10 +304,11 @@ export class PlayScene {
     ctx.fillText(p.declination !== 0 ? 'DECLINATION DRIFT' : 'COMPASS LOCK', this.compass.cx + 76, this.compass.cy - 10);
     ctx.font = '700 16px "Cinzel", Georgia, serif';
     ctx.fillStyle = p.declination !== 0 ? '#f3c4bc' : COLORS.successSea;
+    const liveDecl = this.storm.active ? this.storm.getLiveDeclination() : (p.declination || 0);
     const declText =
-      p.declination === 0
+      liveDecl === 0
         ? 'CLEAR'
-        : `${p.declination > 0 ? '+' : ''}${p.declination}°`;
+        : `${liveDecl > 0 ? '+' : ''}${liveDecl}°`;
     ctx.fillText(declText, this.compass.cx + 76, this.compass.cy + 12);
     ctx.restore();
   }
