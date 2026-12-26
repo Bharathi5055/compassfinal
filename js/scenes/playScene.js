@@ -5,6 +5,7 @@ import { NauticalEnvironment } from '../systems/environment.js';
 import { DeclinationStormSystem } from '../systems/stormSystem.js';
 import { CalculationEngine } from '../systems/calculationEngine.js';
 import { LedgerTimer } from '../systems/timerSystem.js';
+import { ScoringSystem } from '../systems/scoringSystem.js';
 import { Abacus } from '../entities/abacus.js';
 import { NavigationCompass, getCardinalLabel } from '../entities/compass.js';
 import { PressureGauge } from '../entities/pressureGauge.js';
@@ -26,6 +27,7 @@ export class PlayScene {
     this.storm = new DeclinationStormSystem();
     this.calc = new CalculationEngine();
     this.timer = new LedgerTimer(75);
+    this.scoring = new ScoringSystem();
     this.paused = false;
     this.tutorial = new TutorialOverlay();
 
@@ -79,6 +81,7 @@ export class PlayScene {
     this.puzzle = params.puzzle ?? saved.currentPuzzle ?? 1;
     this.levelMistakes = 0;
     this.levelScore = 0;
+    this.scoring.resetLevel();
     this.pressureGauge.reset(this.level >= 4 ? 22 : 14);
     this._loadCurrentPuzzle();
   }
@@ -132,11 +135,17 @@ export class PlayScene {
   _submitAnswer() {
     const result = this.calc.checkAnswer(this.abacus.getValue());
     if (result.status === 'correct') {
-      const puzzleBonus = Math.max(50, 120 - (this.calc.attempts - 1) * 20);
-      this.levelScore += puzzleBonus;
+      const breakdown = this.scoring.recordSolve({
+        attempts: this.calc.attempts,
+        timeRemaining: this.timer.remaining,
+        timeDuration: this.timer.duration,
+      });
+      this.levelScore = this.scoring.levelScore;
       this.pressureGauge.relieve(16);
       this.context.audio.playCorrectChime();
-      this.feedbackMessage = `Exact bearing ${result.expected}! +${puzzleBonus} pts.`;
+      const bonusNote = breakdown.timeBonus > 0 ? ` (+${breakdown.timeBonus} time)` : '';
+      const streakNote = breakdown.streakBonus > 0 ? ` · +${breakdown.streakBonus} streak` : '';
+      this.feedbackMessage = `Exact ${result.expected}! +${breakdown.total} pts${bonusNote}${streakNote}.`;
       this.feedbackColor = COLORS.successSea;
       this.solveFlash = 1;
       this.environment.particles.emitBurst(940, 380, {
@@ -146,22 +155,28 @@ export class PlayScene {
         life: 0.85,
       });
 
-      this.context.storage.recordPuzzleComplete(this.level, this.puzzle, puzzleBonus);
-      this.feedbackTimer = 1.25;
+      this.context.storage.recordPuzzleComplete(this.level, this.puzzle, breakdown.total);
+      this.context.stateManager.patch({
+        score: this.context.storage.getData().totalScore,
+        streak: this.scoring.streak,
+      });
+      this.feedbackTimer = 1.3;
     } else if (result.status === 'low') {
-      this.levelMistakes += 1;
+      this.scoring.recordMistake();
+      this.levelMistakes = this.scoring.levelMistakes;
       const spike = this.level === 5 ? 28 : 24;
       this.pressureGauge.addPressure(spike);
       this.context.audio.playWrongTone();
-      this.feedbackMessage = `${result.submitted} is too low — pressure +${spike}%!`;
+      this.feedbackMessage = `${result.submitted} is too low — pressure +${spike}%, -25 bonus.`;
       this.feedbackColor = COLORS.goldBright;
       this.errorShake = 0.28;
     } else {
-      this.levelMistakes += 1;
+      this.scoring.recordMistake();
+      this.levelMistakes = this.scoring.levelMistakes;
       const spike = this.level === 5 ? 28 : 24;
       this.pressureGauge.addPressure(spike);
       this.context.audio.playWrongTone();
-      this.feedbackMessage = `${result.submitted} is too high — pressure +${spike}%!`;
+      this.feedbackMessage = `${result.submitted} is too high — pressure +${spike}%, -25 bonus.`;
       this.feedbackColor = '#e89687';
       this.errorShake = 0.28;
     }
@@ -173,8 +188,9 @@ export class PlayScene {
       this.context.storage.updateProgress({ currentLevel: this.level, currentPuzzle: this.puzzle });
       this._loadCurrentPuzzle();
     } else {
-      const stars = this.levelMistakes === 0 ? 3 : this.levelMistakes <= 2 ? 2 : 1;
-      this.context.storage.recordLevelComplete(this.level, stars, this.levelScore);
+      const stars = this.scoring.computeStars();
+      this.context.storage.recordLevelComplete(this.level, stars, this.scoring.levelScore);
+      this.scoring.resetLevel();
       this.levelMistakes = 0;
       this.levelScore = 0;
       if (this.level < CONFIG.TOTAL_LEVELS) {
@@ -433,6 +449,16 @@ export class PlayScene {
       'CLICK OR DRAG BEADS  ·  ENTER TO CHECK  ·  R TO CLEAR',
       this.abacus.x + this.abacus.width * 0.5,
       this.abacus.y + this.abacus.height + 26
+    );
+
+    // Score, streak & puzzle progress readout under the ledger
+    const totalScore = this.context.storage.getData().totalScore;
+    ctx.fillStyle = COLORS.goldBright;
+    ctx.letterSpacing = '2px';
+    ctx.fillText(
+      `SCORE: ${totalScore}   ·   STREAK: ${this.scoring.streak}   ·   PROGRESS: ${Math.min(20, this.context.storage.getData().completedPuzzles.length)}/20`,
+      939,
+      656
     );
     ctx.restore();
   }
