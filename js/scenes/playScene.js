@@ -88,6 +88,20 @@ export class PlayScene {
     this.scoring.resetLevel();
     this.pressureGauge.reset(this.level >= 4 ? 22 : 14);
     this._loadCurrentPuzzle();
+
+    this._onVisibility = () => {
+      if (document.hidden && !this.paused && this.scenes.currentName === SCREEN_MODES.PLAYING) {
+        this._togglePause();
+      }
+    };
+    document.addEventListener('visibilitychange', this._onVisibility);
+  }
+
+  onExit() {
+    if (this._onVisibility) {
+      document.removeEventListener('visibilitychange', this._onVisibility);
+      this._onVisibility = null;
+    }
   }
 
   _loadCurrentPuzzle() {
@@ -509,7 +523,7 @@ export class PlayScene {
     ctx.fillStyle = 'rgba(138, 208, 216, 0.78)';
     ctx.letterSpacing = '1.8px';
     ctx.fillText(
-      'CLICK OR DRAG BEADS  ·  ENTER TO CHECK  ·  R TO CLEAR',
+      'CLICK OR DRAG BEADS  ·  ENTER CHECK  ·  M MUTE  ·  P PAUSE  ·  F FULL',
       this.abacus.x + this.abacus.width * 0.5,
       this.abacus.y + this.abacus.height + 26
     );
@@ -776,10 +790,25 @@ export class PlayScene {
       return;
     }
 
+    if (e.key === 'm' || e.key === 'M') {
+      const next = !this.context.storage.getSettings().sfxEnabled;
+      this.context.storage.updateSettings({ sfxEnabled: next });
+      this.context.audio.setSfxEnabled(next);
+      this.context.menuUI?.syncState();
+      if (next) this.context.audio.playClick();
+      return;
+    }
+
     if (this.paused) {
       if (e.key === 'Escape') {
         this._togglePause();
       }
+      return;
+    }
+
+    if ((e.key === 'r' || e.key === 'R') && e.shiftKey) {
+      this.context.audio.playClick();
+      this._loadCurrentPuzzle();
       return;
     }
 
@@ -794,8 +823,7 @@ export class PlayScene {
       this.context.audio.playClick();
       this.calc.revealHint();
     } else if (e.key === 'Escape') {
-      this.context.audio.playClick();
-      this.scenes.switchTo(SCREEN_MODES.TITLE, {}, { duration: 0.3 });
+      this._togglePause();
     }
   }
 }
