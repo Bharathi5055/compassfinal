@@ -36,6 +36,8 @@ export class PlayScene {
     this.feedbackTimer = 0;
     this.solveFlash = 0;
     this.errorShake = 0;
+    this.levelMistakes = 0;
+    this.levelScore = 0;
 
     this.backRect = { x: 42, y: 36, w: 120, h: 36 };
     this.chartRect = { x: 172, y: 36, w: 142, h: 36 };
@@ -53,6 +55,8 @@ export class PlayScene {
     const saved = this.context.storage.getData();
     this.level = params.level ?? saved.currentLevel ?? 1;
     this.puzzle = params.puzzle ?? saved.currentPuzzle ?? 1;
+    this.levelMistakes = 0;
+    this.levelScore = 0;
     this._loadCurrentPuzzle();
   }
 
@@ -95,8 +99,10 @@ export class PlayScene {
   _submitAnswer() {
     const result = this.calc.checkAnswer(this.abacus.getValue());
     if (result.status === 'correct') {
+      const puzzleBonus = Math.max(50, 120 - (this.calc.attempts - 1) * 20);
+      this.levelScore += puzzleBonus;
       this.context.audio.playCorrectChime();
-      this.feedbackMessage = `Exact bearing ${result.expected}! Chart updated.`;
+      this.feedbackMessage = `Exact bearing ${result.expected}! +${puzzleBonus} pts.`;
       this.feedbackColor = COLORS.successSea;
       this.solveFlash = 1;
       this.environment.particles.emitBurst(940, 380, {
@@ -106,14 +112,16 @@ export class PlayScene {
         life: 0.85,
       });
 
-      this.context.storage.recordPuzzleComplete(this.level, this.puzzle, 100);
+      this.context.storage.recordPuzzleComplete(this.level, this.puzzle, puzzleBonus);
       this.feedbackTimer = 1.25;
     } else if (result.status === 'low') {
+      this.levelMistakes += 1;
       this.context.audio.playWrongTone();
       this.feedbackMessage = `${result.submitted} is too low — raise the beads higher.`;
       this.feedbackColor = COLORS.goldBright;
       this.errorShake = 0.28;
     } else {
+      this.levelMistakes += 1;
       this.context.audio.playWrongTone();
       this.feedbackMessage = `${result.submitted} is too high — lower the beads slightly.`;
       this.feedbackColor = '#e89687';
@@ -127,7 +135,10 @@ export class PlayScene {
       this.context.storage.updateProgress({ currentLevel: this.level, currentPuzzle: this.puzzle });
       this._loadCurrentPuzzle();
     } else {
-      this.context.storage.recordLevelComplete(this.level, 3, 400);
+      const stars = this.levelMistakes === 0 ? 3 : this.levelMistakes <= 2 ? 2 : 1;
+      this.context.storage.recordLevelComplete(this.level, stars, this.levelScore);
+      this.levelMistakes = 0;
+      this.levelScore = 0;
       if (this.level < CONFIG.TOTAL_LEVELS) {
         this.level += 1;
         this.puzzle = 1;
@@ -280,12 +291,16 @@ export class PlayScene {
     ctx.fillStyle = 'rgba(230, 215, 185, 0.9)';
     this._wrapText(ctx, p.prompt, cx, y + 218, w - 76, 26);
 
-    // Live comparison strip
+    // Live comparison strip with change delta from starting value
+    const currentVal = this.abacus.getValue();
+    const change = currentVal - p.startValue;
+    const changeText = change > 0 ? `+${change}` : String(change);
+    const opTag = p.operationType ? `  ·  ${p.operationType}` : '';
     ctx.font = '600 11px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(138, 208, 216, 0.8)';
-    ctx.letterSpacing = '1.8px';
+    ctx.fillStyle = 'rgba(138, 208, 216, 0.84)';
+    ctx.letterSpacing = '1.6px';
     ctx.fillText(
-      `START: ${p.startValue}    ·    YOUR ABACUS: ${this.abacus.getValue()}`,
+      `START: ${p.startValue}  ·  DELTA: ${changeText}  ·  ABACUS: ${currentVal}${opTag}`,
       cx,
       y + 278
     );
