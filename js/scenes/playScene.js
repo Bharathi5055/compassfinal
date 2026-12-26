@@ -5,6 +5,7 @@ import { NauticalEnvironment } from '../systems/environment.js';
 import { CalculationEngine } from '../systems/calculationEngine.js';
 import { Abacus } from '../entities/abacus.js';
 import { NavigationCompass, getCardinalLabel } from '../entities/compass.js';
+import { PressureGauge } from '../entities/pressureGauge.js';
 import { TutorialOverlay } from '../ui/tutorialOverlay.js';
 
 const { VIRTUAL_WIDTH: W, VIRTUAL_HEIGHT: H, COLORS } = CONFIG;
@@ -38,6 +39,12 @@ export class PlayScene {
       radius: 56,
     });
 
+    this.pressureGauge = new PressureGauge({
+      cx: 362,
+      cy: 124,
+      radius: 56,
+    });
+
     this.feedbackMessage = '';
     this.feedbackColor = COLORS.tealMist;
     this.feedbackTimer = 0;
@@ -64,6 +71,7 @@ export class PlayScene {
     this.puzzle = params.puzzle ?? saved.currentPuzzle ?? 1;
     this.levelMistakes = 0;
     this.levelScore = 0;
+    this.pressureGauge.reset(this.level >= 4 ? 22 : 14);
     this._loadCurrentPuzzle();
   }
 
@@ -108,6 +116,7 @@ export class PlayScene {
     if (result.status === 'correct') {
       const puzzleBonus = Math.max(50, 120 - (this.calc.attempts - 1) * 20);
       this.levelScore += puzzleBonus;
+      this.pressureGauge.relieve(16);
       this.context.audio.playCorrectChime();
       this.feedbackMessage = `Exact bearing ${result.expected}! +${puzzleBonus} pts.`;
       this.feedbackColor = COLORS.successSea;
@@ -123,14 +132,16 @@ export class PlayScene {
       this.feedbackTimer = 1.25;
     } else if (result.status === 'low') {
       this.levelMistakes += 1;
+      this.pressureGauge.addPressure(24);
       this.context.audio.playWrongTone();
-      this.feedbackMessage = `${result.submitted} is too low — raise the beads higher.`;
+      this.feedbackMessage = `${result.submitted} is too low — pressure rising!`;
       this.feedbackColor = COLORS.goldBright;
       this.errorShake = 0.28;
     } else {
       this.levelMistakes += 1;
+      this.pressureGauge.addPressure(24);
       this.context.audio.playWrongTone();
-      this.feedbackMessage = `${result.submitted} is too high — lower the beads slightly.`;
+      this.feedbackMessage = `${result.submitted} is too high — pressure rising!`;
       this.feedbackColor = '#e89687';
       this.errorShake = 0.28;
     }
@@ -173,6 +184,7 @@ export class PlayScene {
       aligned: diff === 0,
     });
     this.compass.update(dt);
+    this.pressureGauge.update(dt);
 
     if (this.solveFlash > 0) {
       this.solveFlash = Math.max(0, this.solveFlash - dt * 1.4);
@@ -198,6 +210,7 @@ export class PlayScene {
     this._drawPuzzleLedger(ctx);
     if (this.level !== 1) {
       this._drawCompassCluster(ctx, t);
+      this._drawPressureCluster(ctx, t);
     }
     this._drawTopBar(ctx);
     this.tutorial.render(ctx, {
@@ -217,6 +230,37 @@ export class PlayScene {
     }
 
     this.environment.renderFrame(ctx);
+  }
+
+  _drawPressureCluster(ctx, elapsed) {
+    this.pressureGauge.render(ctx, elapsed);
+    const zone = this.pressureGauge.getZone();
+
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'right';
+    ctx.font = '600 10px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = COLORS.tealMist;
+    ctx.letterSpacing = '2px';
+    ctx.fillText('CENTRAL PRESSURE', this.pressureGauge.cx - 72, this.pressureGauge.cy - 10);
+
+    ctx.font = '700 15px "Cinzel", Georgia, serif';
+    ctx.fillStyle =
+      zone === 'DANGER'
+        ? '#f3c4bc'
+        : zone === 'WARNING'
+          ? COLORS.goldGlow
+          : COLORS.successSea;
+    ctx.fillText(zone, this.pressureGauge.cx - 72, this.pressureGauge.cy + 12);
+
+    ctx.textAlign = 'left';
+    ctx.font = '500 10px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(230, 215, 185, 0.72)';
+    ctx.letterSpacing = '1.4px';
+    ctx.fillText('MISTAKES +24%', this.pressureGauge.cx + 72, this.pressureGauge.cy - 8);
+    ctx.fillStyle = 'rgba(138, 208, 216, 0.76)';
+    ctx.fillText('SOLVED  -16%', this.pressureGauge.cx + 72, this.pressureGauge.cy + 12);
+    ctx.restore();
   }
 
   _drawCompassCluster(ctx, elapsed) {

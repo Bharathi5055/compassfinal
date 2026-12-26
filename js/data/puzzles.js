@@ -195,12 +195,13 @@ export const PUZZLES = Object.freeze([
     bearingTarget: 300,
   }),
 
-  // ── LEVEL 4: TEMPEST MERIDIAN (Multiplication & Storm Offsets) ───────
+  // ── LEVEL 4: TEMPEST MERIDIAN (Pressure Gauge Challenges) ────────────
   Object.freeze({
     id: '4-1',
     level: 4,
     index: 1,
     title: 'Rigging Lines',
+    operationType: 'PRESSURE',
     prompt: 'Count 8 masts with 12 rigging lines each for the gale.',
     expression: '8 × 12',
     startValue: 0,
@@ -214,6 +215,7 @@ export const PUZZLES = Object.freeze([
     level: 4,
     index: 2,
     title: 'Storm Pressure',
+    operationType: 'PRESSURE',
     prompt: 'Raise 240 millibars by 15 × 4 to stabilize the barometer.',
     expression: '240 + (15 × 4)',
     startValue: 240,
@@ -227,6 +229,7 @@ export const PUZZLES = Object.freeze([
     level: 4,
     index: 3,
     title: 'Gale Sails',
+    operationType: 'PRESSURE',
     prompt: 'Start at 180 yards of canvas, double it, then reef 45 yards.',
     expression: '(180 × 2) - 45',
     startValue: 180,
@@ -240,6 +243,7 @@ export const PUZZLES = Object.freeze([
     level: 4,
     index: 4,
     title: 'Meridian Lock',
+    operationType: 'PRESSURE',
     prompt: 'Multiply 25 leagues by 9 hours and subtract 25.',
     expression: '(25 × 9) - 25',
     startValue: 0,
