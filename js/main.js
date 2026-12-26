@@ -88,8 +88,22 @@ function bootstrap() {
   canvas.addEventListener('pointerdown', (e) => {
     audio.unlock();
     canvas.focus({ preventScroll: true });
+    if (canvas.setPointerCapture) {
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer cannot be captured
+      }
+    }
     scenes.onPointerDown(viewport.toVirtualPoint(e.clientX, e.clientY));
   });
+
+  const handlePointerEnd = (e) => {
+    scenes.onPointerUp(viewport.toVirtualPoint(e.clientX, e.clientY));
+  };
+
+  window.addEventListener('pointerup', handlePointerEnd);
+  window.addEventListener('pointercancel', handlePointerEnd);
 
   window.addEventListener('keydown', (e) => {
     if (e.key === '`') {

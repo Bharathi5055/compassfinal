@@ -145,6 +145,10 @@ export class SceneManager {
     this.current?.onPointerDown?.(point);
   }
 
+  onPointerUp(point) {
+    this.current?.onPointerUp?.(point);
+  }
+
   onKeyDown(event) {
     this.current?.onKeyDown?.(event);
   }

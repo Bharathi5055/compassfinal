@@ -118,7 +118,7 @@ export class PlayScene {
     ctx.fillStyle = 'rgba(138, 208, 216, 0.78)';
     ctx.letterSpacing = '1.8px';
     ctx.fillText(
-      'CLICK OR TAP BEADS  ·  ARROW KEYS & 0–9  ·  R TO CLEAR',
+      'CLICK OR DRAG BEADS  ·  ARROW KEYS & 0–9  ·  R TO CLEAR',
       this.abacus.x + this.abacus.width * 0.5,
       this.abacus.y + this.abacus.height + 26
     );
@@ -191,6 +191,12 @@ export class PlayScene {
     else if (this._inRect(point, this.chartRect)) this.hovered = 'chart';
     else this.hovered = null;
 
+    if (this.context.viewport?.canvas) {
+      const abacusCursor = this.abacus.getCursor();
+      this.context.viewport.canvas.style.cursor =
+        abacusCursor !== 'default' ? abacusCursor : this.hovered ? 'pointer' : 'default';
+    }
+
     if (this.hovered && this.hovered !== prev) {
       this.context.audio.playHover();
     }
@@ -198,6 +204,9 @@ export class PlayScene {
 
   onPointerDown(point) {
     if (this.abacus.onPointerDown(point)) {
+      if (this.context.viewport?.canvas) {
+        this.context.viewport.canvas.style.cursor = this.abacus.getCursor();
+      }
       return;
     }
 
@@ -207,6 +216,14 @@ export class PlayScene {
     } else if (this._inRect(point, this.chartRect)) {
       this.context.audio.playClick();
       this.scenes.switchTo(SCREEN_MODES.LEVEL_SELECT, {}, { duration: 0.3 });
+    }
+  }
+
+  onPointerUp(point) {
+    if (this.abacus.onPointerUp(point)) {
+      if (this.context.viewport?.canvas) {
+        this.context.viewport.canvas.style.cursor = this.abacus.getCursor();
+      }
     }
   }
 
