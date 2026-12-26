@@ -61,6 +61,8 @@ export class PlayScene {
     this.errorShake = 0;
     this.levelMistakes = 0;
     this.levelScore = 0;
+    this.warningCooldown = 0;
+    this.lastCompassBand = -1;
 
     this.backRect = { x: 42, y: 36, w: 120, h: 36 };
     this.chartRect = { x: 172, y: 36, w: 142, h: 36 };
@@ -122,6 +124,13 @@ export class PlayScene {
   _handleAbacusChange(value, meta) {
     const pitch = meta && typeof meta.rodIndex === 'number' ? 0.88 + meta.rodIndex * 0.08 : 1;
     this.context.audio.playBeadClack(pitch);
+    if (this.level >= 2) {
+      const band = Math.round(value / 10);
+      if (band !== this.lastCompassBand) {
+        this.lastCompassBand = band;
+        this.context.audio.playCompassTick();
+      }
+    }
     this.context.stateManager.patch({ abacusValue: value });
 
     if (meta && typeof meta.x === 'number') {
@@ -242,7 +251,7 @@ export class PlayScene {
     this.paused = !this.paused;
     if (this.paused) this.timer.pause();
     else this.timer.resume();
-    this.context.audio.playClick();
+    this.context.audio.playPauseToggle();
   }
 
   update(dt) {
@@ -275,6 +284,18 @@ export class PlayScene {
       declination: liveDeclination,
       aligned: diff === 0,
     });
+    if (this.warningCooldown > 0) {
+      this.warningCooldown = Math.max(0, this.warningCooldown - dt);
+    }
+
+    const inDanger =
+      (this.level >= 2 && this.pressureGauge.getZone() === 'DANGER') ||
+      this.timer.getStatus() === 'CRITICAL';
+    if (inDanger && this.warningCooldown <= 0 && this.feedbackTimer <= 0) {
+      this.context.audio.playWarningAlarm();
+      this.warningCooldown = 4.2;
+    }
+
     this.compass.update(dt);
     this.pressureGauge.update(dt);
     this.effects.update(dt, this.level === 1 ? 'SAFE' : this.pressureGauge.getZone());
