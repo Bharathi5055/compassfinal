@@ -1,34 +1,21 @@
 import { CONFIG } from '../core/config.js';
 import { Easing } from '../core/animation.js';
+import { ParticleSystem } from '../systems/particles.js';
 
 const { VIRTUAL_WIDTH: W, VIRTUAL_HEIGHT: H, COLORS } = CONFIG;
 
 /**
- * Title scene showcasing the animated nautical environment and drifting light motes.
- * Gameplay/level selection triggers will connect in subsequent phases.
+ * Home Screen (Title) Canvas Scene.
+ * Renders an animated nautical brass compass centerpiece, drifting sea mist,
+ * glowing bioluminescent particles, layered waves, and chart framing behind
+ * the interactive MenuUI overlay.
  */
 export class TitleScene {
   constructor() {
     this.context = null;
     this.scenes = null;
     this.reveal = 0;
-    this.motes = this._createMotes(28);
-  }
-
-  _createMotes(count) {
-    const motes = [];
-    for (let i = 0; i < count; i += 1) {
-      motes.push({
-        x: Math.random() * W,
-        y: Math.random() * (H * 0.85),
-        r: 1 + Math.random() * 2.2,
-        speedY: 8 + Math.random() * 14,
-        drift: 10 + Math.random() * 18,
-        phase: Math.random() * Math.PI * 2,
-        alpha: 0.16 + Math.random() * 0.34,
-      });
-    }
-    return motes;
+    this.particles = new ParticleSystem();
   }
 
   setContext(context, scenes) {
@@ -38,88 +25,196 @@ export class TitleScene {
 
   onEnter() {
     this.reveal = 0;
+    this.particles.seedAmbient(44);
+
     this.context.tweens.to({
       from: 0,
       to: 1,
-      duration: 0.9,
+      duration: 0.75,
       ease: Easing.easeOutCubic,
       onUpdate: (value) => {
         this.reveal = value;
       },
     });
+
+    this.context.menuUI?.show();
+  }
+
+  onExit() {
+    this.context.menuUI?.hide();
   }
 
   update(dt, elapsed) {
-    const state = this.context.stateManager;
-    state.patch({
+    const reduced = this.context.storage?.getSettings().reducedMotion;
+    const motionScale = reduced ? 0.15 : 1;
+
+    this.context.stateManager.patch({
       elapsed,
-      compassHeading: (state.get('compassHeading') + dt * 2.5) % 360,
+      compassHeading: (this.context.stateManager.get('compassHeading') + dt * 3.2 * motionScale) % 360,
     });
 
-    for (const mote of this.motes) {
-      mote.y -= mote.speedY * dt;
-      if (mote.y < -12) {
-        mote.y = H * 0.88;
-        mote.x = Math.random() * W;
-      }
-    }
+    this.particles.update(dt * motionScale);
   }
 
   render(ctx, elapsed) {
     const { renderer } = this.context;
+    const reduced = this.context.storage?.getSettings().reducedMotion;
+    const t = reduced ? elapsed * 0.2 : elapsed;
     const cx = W * 0.5;
-    const cy = H * 0.46;
+    const cy = H * 0.45;
 
-    renderer.drawOceanBackdrop(ctx, elapsed);
-    renderer.drawCompassRose(ctx, cx, cy, 210, elapsed * 0.045, 0.9 * this.reveal);
+    renderer.drawOceanBackdrop(ctx, t);
 
-    // Subtle drifting golden/teal atmospheric motes
+    // Subtle decorative ocean chart rings flanking the main menu
+    this._drawFlankingRings(ctx, cx, cy, t);
+
+    // Large luminous brass compass spinning gracefully behind the logo
+    this._drawHeroCompass(ctx, cx, cy, 248, t);
+
+    // Soft glowing atmospheric particles
+    this.particles.render(ctx, t, 0.78 * this.reveal);
+
+    // Layered animated ocean waves & mist
+    renderer.drawWavesAndMist(ctx, t, 14);
+
+    // Decorative chart border
+    renderer.drawBrassFrame(ctx);
+
+    // Subtle radial vignette to guarantee high contrast for menu controls
+    const vig = ctx.createRadialGradient(cx, cy, 120, cx, cy, 620);
+    vig.addColorStop(0, 'rgba(6, 17, 29, 0.38)');
+    vig.addColorStop(0.55, 'rgba(6, 17, 29, 0.12)');
+    vig.addColorStop(1, 'rgba(4, 10, 18, 0.42)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  _drawFlankingRings(ctx, cx, cy, elapsed) {
     ctx.save();
-    for (const mote of this.motes) {
-      const mx = mote.x + Math.sin(elapsed * 0.6 + mote.phase) * mote.drift;
-      const pulse = 0.75 + 0.25 * Math.sin(elapsed * 1.4 + mote.phase);
-      ctx.fillStyle = mote.r > 2.2 ? COLORS.goldGlow : COLORS.tealMist;
-      ctx.globalAlpha = mote.alpha * pulse * this.reveal;
+    ctx.globalAlpha = 0.22 * this.reveal;
+    ctx.strokeStyle = COLORS.tealCrest;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 10]);
+    ctx.lineDashOffset = elapsed * 8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 320, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = COLORS.goldBrass;
+    ctx.setLineDash([2, 14]);
+    ctx.lineDashOffset = -elapsed * 6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 376, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawHeroCompass(ctx, cx, cy, radius, elapsed) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.globalAlpha = 0.56 * this.reveal;
+
+    // Soft atmospheric glow behind compass
+    const glow = ctx.createRadialGradient(0, 0, 20, 0, 0, radius * 1.25);
+    glow.addColorStop(0, 'rgba(27, 107, 122, 0.25)');
+    glow.addColorStop(0.6, 'rgba(201, 151, 62, 0.08)');
+    glow.addColorStop(1, 'rgba(8, 20, 33, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer engraved degree bezel
+    ctx.save();
+    ctx.rotate(elapsed * 0.045);
+    ctx.strokeStyle = 'rgba(201, 151, 62, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(138, 208, 216, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 18, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < 72; i += 1) {
+      const a = (i * Math.PI * 2) / 72;
+      const isMajor = i % 6 === 0;
+      const rIn = radius - (isMajor ? 18 : 9);
+      ctx.strokeStyle = isMajor ? 'rgba(232, 193, 106, 0.7)' : 'rgba(138, 208, 216, 0.24)';
+      ctx.lineWidth = isMajor ? 1.8 : 1;
       ctx.beginPath();
-      ctx.arc(mx, mote.y, mote.r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+      ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
+      ctx.stroke();
     }
     ctx.restore();
 
-    renderer.drawWavesAndMist(ctx, elapsed);
-    renderer.drawBrassFrame(ctx);
-
-    // Animated title typography
-    const lift = (1 - this.reveal) * 18;
+    // Counter-rotating 8-point compass star
     ctx.save();
-    ctx.globalAlpha = this.reveal;
+    ctx.rotate(-elapsed * 0.06);
+    const starR = radius - 34;
+    for (let i = 0; i < 8; i += 1) {
+      ctx.save();
+      ctx.rotate((i * Math.PI) / 4);
+      const isCardinal = i % 2 === 0;
+      const len = isCardinal ? starR : starR * 0.65;
+      const halfW = isCardinal ? 16 : 10;
+
+      ctx.fillStyle = isCardinal ? 'rgba(232, 193, 106, 0.2)' : 'rgba(54, 147, 163, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(0, -len);
+      ctx.lineTo(halfW, 0);
+      ctx.lineTo(0, -14);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = isCardinal ? 'rgba(140, 98, 35, 0.18)' : 'rgba(15, 76, 92, 0.15)';
+      ctx.beginPath();
+      ctx.moveTo(0, -len);
+      ctx.lineTo(-halfW, 0);
+      ctx.lineTo(0, -14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Gentle swaying needle
+    const needleAngle = Math.sin(elapsed * 0.55) * 0.34;
+    ctx.save();
+    ctx.rotate(needleAngle);
+    const nLen = radius - 52;
+    ctx.fillStyle = 'rgba(232, 193, 106, 0.52)';
+    ctx.beginPath();
+    ctx.moveTo(0, -nLen);
+    ctx.lineTo(11, 0);
+    ctx.lineTo(0, 10);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(54, 147, 163, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(0, nLen * 0.85);
+    ctx.lineTo(10, 0);
+    ctx.lineTo(0, -10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Upright cardinal labels
+    ctx.font = '700 16px "Cinzel", Georgia, serif';
+    ctx.fillStyle = 'rgba(232, 193, 106, 0.72)';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    const lr = radius + 24;
+    ctx.fillText('N', 0, -lr);
+    ctx.fillText('S', 0, lr);
+    ctx.fillText('E', lr, 0);
+    ctx.fillText('W', -lr, 0);
 
-    ctx.font = '700 12px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(232, 193, 106, 0.82)';
-    ctx.letterSpacing = '4px';
-    ctx.fillText('PHASE 02  ·  ENGINE & SCENE MANAGER', cx, cy - 82 + lift);
-
-    ctx.shadowColor = 'rgba(232, 193, 106, 0.28)';
-    ctx.shadowBlur = 24;
-    ctx.font = '700 60px "Cinzel", Georgia, serif';
-    ctx.fillStyle = COLORS.creamParchment;
-    ctx.letterSpacing = '6px';
-    ctx.fillText(CONFIG.TITLE, cx, cy - 16 + lift);
-
-    ctx.shadowBlur = 0;
-    ctx.font = 'italic 500 25px "Cormorant Garamond", Georgia, serif';
-    ctx.fillStyle = 'rgba(230, 215, 185, 0.88)';
-    ctx.letterSpacing = '1.5px';
-    ctx.fillText(CONFIG.SUBTITLE, cx, cy + 36 + lift);
-
-    renderer.drawGoldRule(ctx, cx, cy + 70 + lift, 260, 0.85);
-
-    ctx.font = '500 12px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(138, 208, 216, 0.78)';
-    ctx.letterSpacing = '2.5px';
-    ctx.fillText('5 LEVELS  ·  20 PUZZLES  ·  PRESS ` FOR FPS TELEMETRY', cx, cy + 100 + lift);
     ctx.restore();
   }
 }
