@@ -102,6 +102,9 @@ export class PlayScene {
       document.removeEventListener('visibilitychange', this._onVisibility);
       this._onVisibility = null;
     }
+    if (this.context.viewport?.canvas) {
+      this.context.viewport.canvas.style.cursor = 'default';
+    }
   }
 
   _loadCurrentPuzzle() {
@@ -513,9 +516,10 @@ export class PlayScene {
     ctx.font = '700 11px "Inter", system-ui, sans-serif';
     ctx.fillStyle = COLORS.goldBright;
     ctx.letterSpacing = '3px';
+    const bannerX = this.level === 1 ? 698 : 748;
     ctx.fillText(
       `LEVEL ${this.level}  ·  ${this.levelData.name.toUpperCase()}  ·  PUZZLE ${this.puzzle}/4`,
-      W * 0.56,
+      bannerX,
       54
     );
 

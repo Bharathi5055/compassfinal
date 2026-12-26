@@ -426,3 +426,48 @@
 .btn-danger:hover {
   background: rgba(184, 74, 57, 0.34);
 }
+
+/* Responsive polish for smaller tablets & mobile viewports */
+@media (max-width: 640px) {
+  .ui-layer {
+    padding: 12px;
+  }
+
+  .home-overlay {
+    padding: 20px 18px 26px;
+  }
+
+  .voyage-badge {
+    font-size: 9.5px;
+    padding: 6px 10px;
+    letter-spacing: 0.12em;
+  }
+
+  .sound-toggle {
+    font-size: 10px;
+    padding: 6px 10px;
+  }
+
+  .home-logo {
+    font-size: 30px;
+    letter-spacing: 0.1em;
+  }
+
+  .home-subtitle {
+    font-size: 16px;
+  }
+
+  .home-divider {
+    width: 180px;
+    margin: 16px 0 18px;
+  }
+
+  .menu-btn {
+    padding: 11px 18px;
+    font-size: 12.5px;
+  }
+
+  .modal-card {
+    padding: 22px 20px;
+  }
+}
