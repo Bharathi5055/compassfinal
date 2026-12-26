@@ -2,12 +2,13 @@ import { CONFIG } from '../core/config.js';
 import { SCREEN_MODES } from '../core/state.js';
 import { getLevelById } from '../data/levels.js';
 import { NauticalEnvironment } from '../systems/environment.js';
+import { Abacus } from '../entities/abacus.js';
 
 const { VIRTUAL_WIDTH: W, VIRTUAL_HEIGHT: H, COLORS } = CONFIG;
 
 /**
- * Play Scene (Phase 06 foundation).
- * Renders the rich NauticalEnvironment scaled to the selected level's mood.
+ * Play Scene (Phase 07 — Interactive Abacus integrated).
+ * Houses the NauticalEnvironment and the interactive 4-column brass & teak Abacus.
  */
 export class PlayScene {
   constructor() {
@@ -18,8 +19,17 @@ export class PlayScene {
     this.levelData = getLevelById(1);
     this.environment = new NauticalEnvironment();
 
-    this.backRect = { x: 42, y: 36, w: 132, h: 36 };
-    this.chartRect = { x: 186, y: 36, w: 146, h: 36 };
+    this.abacus = new Abacus({
+      x: 112,
+      y: 238,
+      width: 560,
+      height: 392,
+      columns: 4,
+      onChange: (value, meta) => this._handleAbacusChange(value, meta),
+    });
+
+    this.backRect = { x: 42, y: 36, w: 126, h: 36 };
+    this.chartRect = { x: 180, y: 36, w: 146, h: 36 };
     this.hovered = null;
   }
 
@@ -39,56 +49,116 @@ export class PlayScene {
       accentColor: this.levelData.accent,
     });
 
+    this.abacus.reset(true);
     this.context.stateManager.patch({
       currentLevel: this.level,
       currentPuzzle: this.puzzle,
+      abacusValue: 0,
     });
+  }
+
+  _handleAbacusChange(value, meta) {
+    const pitch = meta && typeof meta.rodIndex === 'number' ? 0.88 + meta.rodIndex * 0.08 : 1;
+    this.context.audio.playBeadClack(pitch);
+    this.context.stateManager.patch({ abacusValue: value });
+
+    if (meta && typeof meta.x === 'number') {
+      this.environment.particles.emitBurst(meta.x, meta.y, {
+        count: 8,
+        color: COLORS.goldGlow,
+        speed: 65,
+        life: 0.42,
+      });
+    }
   }
 
   update(dt) {
     const reduced = this.context.storage?.getSettings().reducedMotion;
     this.environment.update(dt * (reduced ? 0.18 : 1));
+    this.abacus.update(dt);
   }
 
   render(ctx, elapsed) {
-    const { renderer } = this.context;
     const reduced = this.context.storage?.getSettings().reducedMotion;
     const t = reduced ? elapsed * 0.2 : elapsed;
 
+    // 1. Rich nautical environment backdrop
     this.environment.renderBackdrop(ctx, t);
-    renderer.drawCompassRose(ctx, W * 0.5, H * 0.5, 172, t * 0.06, 0.46);
-    this.environment.renderFrame(ctx);
 
+    // 2. Interactive brass & teak Abacus
+    this.abacus.render(ctx);
+
+    // 3. Right-side instrument reserve bay (Compass, Pressure Gauge & Puzzle Ledger arrive in next phases)
+    this._drawInstrumentBayPlaceholder(ctx);
+
+    // 4. Top header buttons & level banner
+    this._drawTopBar(ctx);
+
+    // 5. Outer riveted brass frame
+    this.environment.renderFrame(ctx);
+  }
+
+  _drawTopBar(ctx) {
     this._drawBtn(ctx, this.backRect, '←  HOME', this.hovered === 'back');
     this._drawBtn(ctx, this.chartRect, 'VOYAGE CHART', this.hovered === 'chart');
 
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-
     ctx.font = '700 11px "Inter", system-ui, sans-serif';
     ctx.fillStyle = COLORS.goldBright;
-    ctx.letterSpacing = '3.5px';
+    ctx.letterSpacing = '3px';
     ctx.fillText(
       `LEVEL ${this.level}  ·  ${this.levelData.name.toUpperCase()}  ·  PUZZLE ${this.puzzle}/4`,
-      W * 0.5,
-      H * 0.42
+      W * 0.56,
+      54
     );
 
-    ctx.font = '700 40px "Cinzel", Georgia, serif';
-    ctx.fillStyle = COLORS.creamParchment;
-    ctx.letterSpacing = '4px';
-    ctx.fillText('DECK PREPARED', W * 0.5, H * 0.5);
-
-    renderer.drawGoldRule(ctx, W * 0.5, H * 0.56, 220, 0.78);
-
-    ctx.font = 'italic 500 22px "Cormorant Garamond", Georgia, serif';
-    ctx.fillStyle = 'rgba(230, 215, 185, 0.86)';
+    ctx.font = '500 11px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(138, 208, 216, 0.78)';
+    ctx.letterSpacing = '1.8px';
     ctx.fillText(
-      'Interactive Abacus, Compass & Pressure Gauge arrive next.',
-      W * 0.5,
-      H * 0.62
+      'CLICK OR TAP BEADS  ·  ARROW KEYS & 0–9  ·  R TO CLEAR',
+      this.abacus.x + this.abacus.width * 0.5,
+      this.abacus.y + this.abacus.height + 26
     );
+    ctx.restore();
+  }
+
+  _drawInstrumentBayPlaceholder(ctx) {
+    const x = 724;
+    const y = 194;
+    const w = 446;
+    const h = 436;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(8, 20, 33, 0.62)';
+    ctx.strokeStyle = 'rgba(201, 151, 62, 0.28)';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.strokeStyle = 'rgba(138, 208, 216, 0.14)';
+    ctx.setLineDash([5, 6]);
+    ctx.beginPath();
+    ctx.arc(x + w * 0.5, y + 172, 118, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 10.5px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(138, 208, 216, 0.62)';
+    ctx.letterSpacing = '2.4px';
+    ctx.fillText('NAVIGATION BAY', x + w * 0.5, y + 158);
+
+    ctx.font = '700 28px "Cinzel", Georgia, serif';
+    ctx.fillStyle = COLORS.goldGlow;
+    ctx.fillText(String(this.abacus.getValue()).padStart(4, '0'), x + w * 0.5, y + 194);
+
+    ctx.font = 'italic 500 19px "Cormorant Garamond", Georgia, serif';
+    ctx.fillStyle = 'rgba(230, 215, 185, 0.72)';
+    ctx.fillText('Compass, Pressure Gauge & Ledger arrive next.', x + w * 0.5, y + 365);
     ctx.restore();
   }
 
@@ -114,6 +184,8 @@ export class PlayScene {
   }
 
   onPointerMove(point) {
+    this.abacus.onPointerMove(point);
+
     const prev = this.hovered;
     if (this._inRect(point, this.backRect)) this.hovered = 'back';
     else if (this._inRect(point, this.chartRect)) this.hovered = 'chart';
@@ -125,6 +197,10 @@ export class PlayScene {
   }
 
   onPointerDown(point) {
+    if (this.abacus.onPointerDown(point)) {
+      return;
+    }
+
     if (this._inRect(point, this.backRect)) {
       this.context.audio.playClick();
       this.scenes.switchTo(SCREEN_MODES.TITLE, {}, { duration: 0.3 });
@@ -135,6 +211,11 @@ export class PlayScene {
   }
 
   onKeyDown(e) {
+    if (this.abacus.onKeyDown(e)) {
+      e.preventDefault();
+      return;
+    }
+
     if (e.key === 'Escape') {
       this.context.audio.playClick();
       this.scenes.switchTo(SCREEN_MODES.TITLE, {}, { duration: 0.3 });
