@@ -147,8 +147,27 @@ export class Abacus {
     this.setValue(0, silent);
   }
 
-  _spawnSnapEffect() {}
-  _spawnDigitPop() {}
+  _spawnSnapEffect(x, y) {
+    this.snapRipples.push({
+      x,
+      y,
+      age: 0,
+      life: 0.36,
+      maxR: this.beadW * 0.72,
+    });
+  }
+
+  _spawnDigitPop(x, delta) {
+    if (!delta) return;
+    this.digitPops.push({
+      x,
+      y: this.innerY + this.innerH + 4,
+      text: delta > 0 ? `+${delta}` : `${delta}`,
+      positive: delta > 0,
+      age: 0,
+      life: 0.65,
+    });
+  }
 
   _emitChange(rodIndex, x, y) {
     if (this.onChange) {
@@ -179,6 +198,25 @@ export class Abacus {
       if (rod.digitFlash > 0.001) {
         rod.digitFlash = damp(rod.digitFlash, 0, 5.5, dt);
       }
+    }
+
+    if (this.snapRipples.length > 0) {
+      const alive = [];
+      for (const r of this.snapRipples) {
+        r.age += dt;
+        if (r.age < r.life) alive.push(r);
+      }
+      this.snapRipples = alive;
+    }
+
+    if (this.digitPops.length > 0) {
+      const alive = [];
+      for (const p of this.digitPops) {
+        p.age += dt;
+        p.y -= 34 * dt;
+        if (p.age < p.life) alive.push(p);
+      }
+      this.digitPops = alive;
     }
   }
 
@@ -494,7 +532,55 @@ export class Abacus {
     ctx.restore();
   }
 
-  _drawInteractionEffects() {}
+  _drawInteractionEffects(ctx) {
+    // 1. Expanding golden snap ripples on bead lock
+    if (this.snapRipples.length > 0) {
+      ctx.save();
+      for (const r of this.snapRipples) {
+        const t = r.age / r.life;
+        const eased = 1 - (1 - t) ** 3;
+        const radius = 12 + r.maxR * eased;
+        ctx.globalAlpha = (1 - t) * 0.65;
+        ctx.strokeStyle = COLORS.goldGlow;
+        ctx.lineWidth = 2.2 * (1 - t * 0.6);
+        ctx.beginPath();
+        ctx.ellipse(r.x, r.y, radius, radius * 0.52, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 2. Subtle glowing rail highlight on the rod currently being dragged
+    if (this.dragState) {
+      const rod = this.rods[this.dragState.col];
+      if (rod) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createLinearGradient(rod.x - 16, 0, rod.x + 16, 0);
+        g.addColorStop(0, 'rgba(255, 223, 142, 0)');
+        g.addColorStop(0.5, 'rgba(255, 223, 142, 0.22)');
+        g.addColorStop(1, 'rgba(255, 223, 142, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(rod.x - 16, this.innerY, 32, this.innerH);
+        ctx.restore();
+      }
+    }
+
+    // 3. Floating +N / -N column delta indicators
+    if (this.digitPops.length > 0) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 14px "Inter", system-ui, sans-serif';
+      for (const p of this.digitPops) {
+        const t = p.age / p.life;
+        ctx.globalAlpha = Math.max(0, 1 - t * t);
+        ctx.fillStyle = p.positive ? COLORS.goldGlow : COLORS.tealMist;
+        ctx.fillText(p.text, p.x, p.y);
+      }
+      ctx.restore();
+    }
+  }
 
   _drawHeader(ctx) {
     const val = this.getValue();
